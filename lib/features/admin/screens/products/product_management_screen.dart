@@ -6,8 +6,7 @@ import 'package:final_project/models/appwrite_product.dart';
 import 'package:final_project/models/appwrite_category.dart';
 import 'package:intl/intl.dart';
 import 'add_edit_product_screen.dart';
-import 'package:final_project/features/home/screens/product_detail_screen.dart';
-import 'dart:math' as math; // For math.min
+import 'dart:async';
 
 class ProductManagementScreen extends StatefulWidget {
   const ProductManagementScreen({super.key});
@@ -20,50 +19,59 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
   String? _selectedCategoryIdFilter;
-  // Giới hạn chiều rộng tối đa cho content area
-  final double _maxContentWidthForList = 1200.0; // Dành cho toàn bộ phần danh sách và filter
-  final double _maxProductListWidth = 800.0; // Chiều rộng tối đa cho riêng phần danh sách sản phẩm
+  Timer? _debounce;
+
+  final double _maxProductListWidth = 800.0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = Provider.of<AdminProductProvider>(context, listen: false);
-      provider.fetchProducts(refresh: true, categoryIdFilter: _selectedCategoryIdFilter);
+
+      // Start loading the first page
+      provider.fetchProducts(refresh: true);
+
+      // Load categories if not already loaded
       if (provider.categories.isEmpty) {
         provider.fetchCategories();
       }
+
+      // Add listeners for scroll and search
+      _scrollController.addListener(_onScroll);
+      _searchController.addListener(_onSearchChangedWithDebounce);
     });
-    _scrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _searchController.removeListener(_onSearchChangedWithDebounce);
     _searchController.dispose();
     super.dispose();
   }
 
   void _onScroll() {
     final provider = Provider.of<AdminProductProvider>(context, listen: false);
+    // Load more when the user scrolls near the end of the list
     if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 300 &&
         provider.hasMoreProducts &&
+        !provider.isLoadingMore &&
         !provider.isLoadingProducts) {
-      provider.fetchProducts(
-          searchQuery: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
-          categoryIdFilter: _selectedCategoryIdFilter
-      );
+      provider.fetchMoreProducts();
     }
   }
 
-  void _performSearch() {
-    Provider.of<AdminProductProvider>(context, listen: false)
-        .fetchProducts(
-        searchQuery: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
-        refresh: true,
-        categoryIdFilter: _selectedCategoryIdFilter
-    );
+  void _onSearchChangedWithDebounce() {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      Provider.of<AdminProductProvider>(context, listen: false)
+          .updateAndFetch(
+          searchQuery: _searchController.text,
+          categoryId: _selectedCategoryIdFilter);
+    });
   }
 
   void _filterByCategory(String? categoryId) {
@@ -71,13 +79,10 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
       _selectedCategoryIdFilter = categoryId;
     });
     Provider.of<AdminProductProvider>(context, listen: false)
-        .fetchProducts(
-        searchQuery: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
-        refresh: true,
-        categoryIdFilter: _selectedCategoryIdFilter
-    );
+        .updateAndFetch(
+        searchQuery: _searchController.text,
+        categoryId: _selectedCategoryIdFilter);
   }
-
 
   void _navigateToAddEditProductScreen({AppwriteProduct? product}) {
     Navigator.of(context).pushNamed(
@@ -85,69 +90,89 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
       arguments: product,
     ).then((result) {
       if (result == true) {
-        Provider.of<AdminProductProvider>(context, listen: false).fetchProducts(
-            refresh: true,
-            searchQuery: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
-            categoryIdFilter: _selectedCategoryIdFilter
-        );
+        // After adding/editing, reload the first page
+        Provider.of<AdminProductProvider>(context, listen: false)
+            .fetchProducts(refresh: true);
       }
     });
   }
 
-
-
-  String _getCategoryName(AdminProductProvider provider, String categoryId) {
-    try {
-      return provider.categories.firstWhere((cat) => cat.categoryId == categoryId).name;
-    } catch (e) {
-      try {
-        return provider.categories.firstWhere((cat) => cat.id == categoryId).name;
-      } catch (e2) {
-        return categoryId.length > 10 ? '${categoryId.substring(0,10)}...' : categoryId;
-      }
+  Widget _buildProductListItem(AppwriteProduct product, ThemeData theme, AdminProductProvider provider) {
+    String imageUrl = '';
+    if (product.imageUrl != null && product.imageUrl!.isNotEmpty) {
+      imageUrl = provider.getProductImageViewUrl(product.imageUrl!);
     }
+
+    return Card(
+      elevation: 2,
+      margin: const EdgeInsets.symmetric(vertical: 6.0),
+      child: ListTile(
+        leading: SizedBox(
+          width: 50,
+          height: 50,
+          child: imageUrl.isNotEmpty
+              ? ClipRRect(
+            borderRadius: BorderRadius.circular(4.0),
+            child: Image.network(imageUrl, fit: BoxFit.cover),
+          )
+              : Container(
+            decoration: BoxDecoration(
+              color: Colors.grey.shade700,
+              borderRadius: BorderRadius.circular(4.0),
+            ),
+            child: const Icon(Icons.inventory_2_outlined, size: 24, color: Colors.white70),
+          ),
+        ),
+        title: Text(product.name, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+        subtitle: Text(
+          'Price: ${NumberFormat.currency(locale: 'vi_VN', symbol: 'đ').format(product.price)} - Stock: ${product.inventory}',
+          style: theme.textTheme.bodySmall,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: Icon(Icons.edit_outlined, color: Colors.blue.shade300, size: 20),
+              onPressed: () => _navigateToAddEditProductScreen(product: product),
+              tooltip: "Edit Product",
+            ),
+            IconButton(
+              icon: Icon(Icons.delete_outline, color: Colors.red.shade300, size: 20),
+              onPressed: () => _showDeleteConfirmation(context, product, provider),
+              tooltip: "Delete Product",
+            ),
+          ],
+        ),
+        onTap: () => _navigateToAddEditProductScreen(product: product),
+      ),
+    );
   }
 
-  Widget _buildProductImage(AdminProductProvider provider, String? imageUrlFromDb) {
-    final ThemeData theme = Theme.of(context);
-    if (imageUrlFromDb == null || imageUrlFromDb.isEmpty) {
-      return Container(
-          width: 70, height: 70,
-          decoration: BoxDecoration(color: Colors.grey[800], borderRadius: BorderRadius.circular(4)),
-          child: Icon(Icons.inventory_2_outlined, color: Colors.grey[400], size: 30)
-      );
-    }
-
-    bool isFullUrl = imageUrlFromDb.startsWith('http://') || imageUrlFromDb.startsWith('https://');
-    String finalImageUrl = isFullUrl ? imageUrlFromDb : provider.getProductImageViewUrl(imageUrlFromDb);
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: Image.network(
-        finalImageUrl,
-        width: 70,
-        height: 70,
-        fit: BoxFit.cover,
-        errorBuilder: (ctx, err, st) => Container(
-            width: 70, height: 70,
-            color: Colors.grey[800],
-            child: Tooltip(
-                message: err.toString(),
-                child: Icon(Icons.broken_image_outlined, color: Colors.grey[400], size: 30)
-            )
-        ),
-        loadingBuilder: (BuildContext context, Widget child, ImageChunkEvent? loadingProgress) {
-          if (loadingProgress == null) return child;
-          return SizedBox(
-            width: 70,
-            height: 70,
-            child: Center(child: CircularProgressIndicator(
-                value: loadingProgress.expectedTotalBytes != null ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes! : null,
-                strokeWidth: 1.5,
-                color: theme.colorScheme.primary
-            )),
-          );
-        },
+  void _showDeleteConfirmation(BuildContext context, AppwriteProduct product, AdminProductProvider provider) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm Deletion'),
+        content: Text('Are you sure you want to delete the product "${product.name}"? This action cannot be undone.'),
+        actions: [
+          TextButton(
+            child: const Text('Cancel'),
+            onPressed: () => Navigator.of(ctx).pop(),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Delete'),
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              final success = await provider.deleteProduct(product.id);
+              if (!success && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Error deleting product: ${provider.productError ?? "Please try again."}')),
+                );
+              }
+            },
+          ),
+        ],
       ),
     );
   }
@@ -155,301 +180,147 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final productProvider = Provider.of<AdminProductProvider>(context);
+    final mediaQuery = MediaQuery.of(context);
+    final bool isWideScreen = mediaQuery.size.width > 700;
 
-    return LayoutBuilder( // Sử dụng LayoutBuilder để lấy kích thước màn hình
-      builder: (context, constraints) {
-        // Xác định xem có nên hiển thị filter panel bên trái không (cho màn hình rộng)
-        bool showSideFilterPanel = constraints.maxWidth > 900; // Ngưỡng chiều rộng để hiển thị side panel
-
-        Widget mainContent = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, showSideFilterPanel ? 8.0 : 16.0), // Giảm padding bottom nếu có side panel
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          decoration: InputDecoration(
-                            labelText: 'Tìm sản phẩm (tên, mã SP)',
-                            hintText: 'Nhập từ khóa...',
-                            suffixIcon: IconButton(
-                              icon: const Icon(Icons.search),
-                              onPressed: _performSearch,
-                            ),
-                            isDense: true,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          ),
-                          onSubmitted: (_) => _performSearch(),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton.icon(
-                        icon: const Icon(Icons.add_circle_outline, size: 18),
-                        label: const Text('Thêm Mới'),
-                        onPressed: () => _navigateToAddEditProductScreen(),
-                        style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (!showSideFilterPanel && productProvider.categories.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      value: _selectedCategoryIdFilter,
-                      decoration: InputDecoration(
-                        labelText: 'Lọc theo danh mục',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        suffixIcon: _selectedCategoryIdFilter != null
-                            ? IconButton(
-                          icon: Icon(Icons.clear, size: 18, color: theme.iconTheme.color?.withOpacity(0.7)),
-                          onPressed: () => _filterByCategory(null),
-                        )
-                            : null,
-                      ),
-                      hint: const Text('Tất cả danh mục'),
-                      items: [
-                        const DropdownMenuItem<String>(value: null, child: Text('Tất cả danh mục')),
-                        ...productProvider.categories.map((AppwriteCategory category) {
-                          return DropdownMenuItem<String>(
-                            value: category.categoryId,
-                            child: Text(category.name, style: const TextStyle(fontSize: 13)),
-                          );
-                        }).toList()
-                      ],
-                      onChanged: (value) => _filterByCategory(value),
+    return Consumer<AdminProductProvider>(
+      builder: (context, productProvider, child) {
+        Widget searchAndFilterBar = Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Search by product name...',
+                    prefixIcon: const Icon(Icons.search),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.0),
                     ),
-                  ]
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 12.0),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.add_circle_outline),
+                label: const Text('Add Product'),
+                onPressed: () => _navigateToAddEditProductScreen(),
+              ),
+            ],
+          ),
+        );
+
+        Widget productListArea;
+
+        if (productProvider.isLoadingProducts && productProvider.products.isEmpty) {
+          productListArea = const Expanded(child: Center(child: CircularProgressIndicator()));
+        } else if (productProvider.productError != null && productProvider.products.isEmpty) {
+          productListArea = Expanded(
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text('Error loading products.'),
+                  const SizedBox(height: 8),
+                  Text(productProvider.productError!, style: theme.textTheme.bodySmall),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () => productProvider.fetchProducts(refresh: true),
+                    child: const Text('Try Again'),
+                  ),
                 ],
               ),
             ),
-            if (productProvider.isLoadingProducts && productProvider.products.isEmpty)
-              const Expanded(child: Center(child: CircularProgressIndicator()))
-            else if (productProvider.productError != null && productProvider.products.isEmpty)
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.error_outline, color: theme.colorScheme.error, size: 40),
-                        const SizedBox(height: 8),
-                        Text("Lỗi: ${productProvider.productError}", style: TextStyle(color: theme.colorScheme.error), textAlign: TextAlign.center),
-                        const SizedBox(height: 10),
-                        ElevatedButton(
-                          onPressed: () => productProvider.fetchProducts(
-                              refresh: true,
-                              searchQuery: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
-                              categoryIdFilter: _selectedCategoryIdFilter
-                          ),
-                          child: const Text("Thử lại"),
-                        )
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            else if (productProvider.products.isEmpty)
-                const Expanded(child: Center(child: Text("Không tìm thấy sản phẩm nào khớp với tiêu chí.")))
-              else
+          );
+        } else if (productProvider.products.isEmpty) {
+          productListArea = const Expanded(
+            child: Center(child: Text('No products found matching the filter.')),
+          );
+        } else {
+          productListArea = Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
                   child: Text(
-                      "Hiển thị ${productProvider.products.length} của ${productProvider.productsTotal} sản phẩm",
+                      "Showing ${productProvider.products.length} of total ${productProvider.productsTotalOnServer} products.",
                       style: theme.textTheme.bodySmall
                   ),
                 ),
-            Expanded(
-              child: ListView.builder(
-                controller: _scrollController,
-                padding: const EdgeInsets.symmetric(horizontal: 10.0),
-                itemCount: productProvider.products.length + (productProvider.hasMoreProducts && productProvider.products.isNotEmpty ? 1 : 0),
-                itemBuilder: (context, index) {
-                  if (index == productProvider.products.length) {
-                    return productProvider.isLoadingProducts
-                        ? const Padding(
-                      padding: EdgeInsets.all(16.0),
-                      child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                    )
-                        : (productProvider.products.isNotEmpty && !productProvider.hasMoreProducts
-                        ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 20.0),
-                      child: Center(child: Text("Đã hiển thị tất cả sản phẩm.", style: theme.textTheme.bodySmall)),
-                    )
-                        : const SizedBox.shrink()
-                    );
-                  }
-                  final product = productProvider.products[index];
-                  final String categoryName = _getCategoryName(productProvider, product.categoryId);
-
-                  return Card(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    elevation: 1.5,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 70,
-                              height: 70,
-                              child: _buildProductImage(productProvider, product.imageUrl),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(product.name, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, fontSize: 13.5), maxLines: 2, overflow: TextOverflow.ellipsis,),
-                                  Text("Mã: ${product.appProductId}", style: theme.textTheme.bodySmall?.copyWith(fontSize: 10.5, color: Colors.grey[400])),
-                                  Text(
-                                      'Giá: ${NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(product.price)}',
-                                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary, fontSize: 11.5, fontWeight: FontWeight.w500)
-                                  ),
-                                  Text('Kho: ${product.inventory}', style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)),
-                                  Text('DM: $categoryName', style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)),
-                                  if(product.isPromotional && product.discountPercentage > 0)
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.local_offer_outlined, color: Colors.amber.shade700, size: 12),
-                                        const SizedBox(width: 4),
-                                        Flexible( // Để text không bị overflow nếu quá dài
-                                          child: Text(
-                                            'KM: ${product.discountPercentage.toStringAsFixed(0)}% ${product.discountTag != null && product.discountTag!.isNotEmpty ? "(${product.discountTag})" : ""}',
-                                            style: theme.textTheme.bodySmall?.copyWith(color: Colors.amber.shade700, fontWeight: FontWeight.bold, fontSize: 10.5),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                ],
-                              ),
-                            ),
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  icon: Icon(Icons.edit_note_outlined, size: 22, color: theme.colorScheme.secondary),
-                                  tooltip: "Sửa nhanh",
-                                  onPressed: () => _navigateToAddEditProductScreen(product: product),
-                                  padding: const EdgeInsets.all(6),
-                                  constraints: const BoxConstraints(),
-                                ),
-                                const SizedBox(height: 4),
-                                IconButton(
-                                  icon: Icon(Icons.delete_sweep_outlined, size: 22, color: theme.colorScheme.error),
-                                  tooltip: "Xóa",
-                                  onPressed: () async {
-                                    final confirm = await showDialog<bool>(
-                                      context: context,
-                                      builder: (ctx) => AlertDialog(
-                                        title: const Text('Xác nhận xóa'),
-                                        content: Text('Bạn có chắc muốn xóa sản phẩm "${product.name}"? \nHành động này không thể hoàn tác và sẽ xóa cả ảnh sản phẩm (nếu được lưu trên Appwrite Storage).'),
-                                        actions: [
-                                          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
-                                          TextButton(
-                                            onPressed: () => Navigator.of(ctx).pop(true),
-                                            child: Text('Xóa', style: TextStyle(color: theme.colorScheme.error)),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                    if (confirm == true) {
-                                      final success = await productProvider.deleteProduct(product.id);
-                                      if (mounted && !success) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text('Lỗi xóa sản phẩm: ${productProvider.productError ?? "Lỗi không xác định"}'), backgroundColor: Colors.red)
-                                        );
-                                      } else if (mounted && success) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text('Đã xóa sản phẩm "${product.name}"'), backgroundColor: Colors.green)
-                                        );
-                                      }
-                                    }
-                                  },
-                                  padding: const EdgeInsets.all(6),
-                                  constraints: const BoxConstraints(),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () => productProvider.fetchProducts(refresh: true),
+                    child: ListView.builder(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                      itemCount: productProvider.products.length + (productProvider.isLoadingMore ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index == productProvider.products.length) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                          );
+                        }
+                        final product = productProvider.products[index];
+                        return _buildProductListItem(product, theme, productProvider);
+                      },
                     ),
-                  );
-                },
-              ),
+                  ),
+                ),
+              ],
             ),
+          );
+        }
+
+        Widget mainContentColumn = Column(
+          children: [
+            searchAndFilterBar,
+            productListArea,
           ],
         );
 
-        if (showSideFilterPanel) {
+        if (isWideScreen) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container( // Side Filter Panel
-                width: 280, // Chiều rộng cố định cho filter panel
-                padding: const EdgeInsets.all(12.0),
-                margin: const EdgeInsets.only(top:16, left:16, bottom:16, right: 8),
-                decoration: BoxDecoration(
-                  color: theme.cardTheme.color?.withOpacity(0.7),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: theme.dividerColor.withOpacity(0.5)),
-                ),
-                child: SingleChildScrollView( // Cho phép cuộn nếu filter dài
+              SizedBox(
+                width: 250,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text("Bộ lọc & Sắp xếp", style: theme.textTheme.titleMedium),
+                      Text('Filter by Category', style: theme.textTheme.titleMedium),
                       const SizedBox(height: 10),
-                      if (productProvider.categories.isNotEmpty)
+                      if (productProvider.isLoadingCategories)
+                        const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                      if (!productProvider.isLoadingCategories)
                         DropdownButtonFormField<String>(
                           value: _selectedCategoryIdFilter,
-                          decoration: InputDecoration(
-                            labelText: 'Danh mục sản phẩm',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            suffixIcon: _selectedCategoryIdFilter != null
-                                ? IconButton(
-                              icon: Icon(Icons.clear, size: 18, color: theme.iconTheme.color?.withOpacity(0.7)),
-                              onPressed: () => _filterByCategory(null), // Xóa bộ lọc
-                            )
-                                : null,
-                          ),
-                          hint: const Text('Tất cả danh mục'),
+                          hint: const Text('All Categories'),
+                          isExpanded: true,
                           items: [
-                            const DropdownMenuItem<String>(value: null, child: Text('Tất cả danh mục')),
+                            const DropdownMenuItem<String>(
+                              value: null,
+                              child: Text('All Categories'),
+                            ),
                             ...productProvider.categories.map((AppwriteCategory category) {
                               return DropdownMenuItem<String>(
-                                value: category.categoryId,
-                                child: Text(category.name, style: const TextStyle(fontSize: 13)),
+                                value: category.id,
+                                child: Text(category.name),
                               );
                             }).toList()
                           ],
                           onChanged: (value) => _filterByCategory(value),
                         ),
-                      // Thêm các filter khác ở đây nếu cần (ví dụ: brand, price range)
-                      // Hiện tại các filter đó nằm trong _buildFilterAndSortPanel,
-                      // nhưng _buildFilterAndSortPanel lại dùng cho mobile filter dialog.
-                      // Bạn có thể tái cấu trúc để dùng chung widget filter.
                       const SizedBox(height: 20),
                       ElevatedButton.icon(
                         icon: const Icon(Icons.filter_alt_off_outlined, size: 16),
-                        label: const Text("Xóa bộ lọc DM", style: TextStyle(fontSize: 11)),
+                        label: const Text("Clear Category Filter", style: TextStyle(fontSize: 11)),
                         onPressed: () => _filterByCategory(null),
                         style: ElevatedButton.styleFrom(
                             backgroundColor: theme.colorScheme.surfaceVariant,
@@ -461,22 +332,21 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
                   ),
                 ),
               ),
-              Expanded( // Main content area
-                child: Center( // Đưa nội dung chính (cột) vào giữa nếu nó không chiếm hết
+              Expanded(
+                child: Center(
                   child: Container(
-                    constraints: BoxConstraints(maxWidth: _maxProductListWidth), // Giới hạn chiều rộng của danh sách sản phẩm
-                    child: mainContent,
+                    constraints: BoxConstraints(maxWidth: _maxProductListWidth),
+                    child: mainContentColumn,
                   ),
                 ),
               ),
             ],
           );
         } else {
-          // Mobile view: mainContent chiếm toàn bộ chiều rộng
-          return Center( // Đưa nội dung chính (cột) vào giữa
+          return Center(
             child: Container(
               constraints: BoxConstraints(maxWidth: _maxProductListWidth),
-              child: mainContent,
+              child: mainContentColumn,
             ),
           );
         }

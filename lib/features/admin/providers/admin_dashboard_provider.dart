@@ -1,4 +1,4 @@
-// lib/features/admin/providers/admin_dashboard_provider.dart
+// lib/features/admin/providers/admin_dashboard_provider.dart (MODIFIED FOR BOOKINGS/TOURS)
 import 'package:flutter/material.dart';
 import 'package:final_project/services/appwrite_service.dart';
 import 'package:appwrite/appwrite.dart' as aw;
@@ -10,17 +10,18 @@ import 'dart:math' as math;
 // Constants
 const String APPWRITE_DATABASE_ID = 'tech_store_db';
 const String USER_PROFILES_COLLECTION_ID = 'user_profiles';
-const String ORDERS_COLLECTION_ID = 'orders';
-const String ORDER_ITEMS_COLLECTION_ID = 'order_items';
-const String PRODUCTS_COLLECTION_ID = 'products';
+const String BOOKINGS_COLLECTION_ID = 'bookings'; // Modified from ORDERS_COLLECTION_ID
+const String TOURS_COLLECTION_ID = 'tours';       // Modified from PRODUCTS_COLLECTION_ID
+// ORDER_ITEMS_COLLECTION_ID is removed as booking items are self-contained.
 const String CATEGORIES_COLLECTION_ID = 'categories';
 
-// Models
-class ProductSalesData {
-  final String productName;
-  final int quantity;
-  final String? productId;
-  ProductSalesData(this.productName, this.quantity, {this.productId});
+// Models (MODIFIED)
+class TourSalesData {
+  final String tourName;
+  final int bookingsCount; // Number of times this tour was booked
+  final int peopleCount;    // Total number of people booked for this tour
+  final String? tourId;
+  TourSalesData(this.tourName, this.bookingsCount, this.peopleCount, {this.tourId});
 }
 class TimeSeriesData {
   final DateTime time;
@@ -30,9 +31,9 @@ class TimeSeriesData {
 class CategorySalesData {
   final String categoryName;
   final double revenue;
-  final int quantity;
+  final int bookingsCount; // Total bookings in this category
   final String? categoryId;
-  CategorySalesData(this.categoryName, this.revenue, this.quantity, {this.categoryId});
+  CategorySalesData(this.categoryName, this.revenue, this.bookingsCount, {this.categoryId});
 }
 
 enum AdvancedFilterType {
@@ -50,20 +51,20 @@ class AdminDashboardProvider with ChangeNotifier {
 
   // Simple Dashboard State
   Map<String, dynamic>? _simpleMetrics;
-  List<ProductSalesData> _topSellingProductsList = [];
+  List<TourSalesData> _topSellingToursList = []; // Modified list name and type
   bool _isLoadingSimple = false;
   String? _errorSimple;
 
   Map<String, dynamic>? get simpleMetrics => _simpleMetrics;
-  List<ProductSalesData> get topSellingProductsList => _topSellingProductsList;
+  List<TourSalesData> get topSellingToursList => _topSellingToursList;
   bool get isLoadingSimple => _isLoadingSimple;
   String? get errorSimple => _errorSimple;
 
   // Advanced Dashboard State
   Map<String, dynamic>? _advancedSummary;
   List<TimeSeriesData> _revenueOverTime = [];
-  List<TimeSeriesData> _ordersOverTime = [];
-  List<TimeSeriesData> _productsSoldOverTime = [];
+  List<TimeSeriesData> _bookingsOverTime = [];   // Modified from _ordersOverTime
+  List<TimeSeriesData> _peopleBookedOverTime = []; // Modified from _productsSoldOverTime
   List<CategorySalesData> _categorySalesBreakdown = [];
 
   bool _isLoadingAdvanced = false;
@@ -73,7 +74,7 @@ class AdminDashboardProvider with ChangeNotifier {
   int _selectedYearAdv = DateTime.now().year;
   int? _selectedMonthAdv;
   int? _selectedQuarterAdv;
-  int? _selectedWeekInMonthAdv; // 1, 2, 3, 4 (tuần trong tháng)
+  int? _selectedWeekInMonthAdv;
   DateTimeRange? _customDateRangeAdv;
 
   AdvancedFilterType get selectedFilterType => _selectedFilterType;
@@ -85,8 +86,8 @@ class AdminDashboardProvider with ChangeNotifier {
 
   Map<String, dynamic>? get advancedSummary => _advancedSummary;
   List<TimeSeriesData> get revenueOverTime => _revenueOverTime;
-  List<TimeSeriesData> get ordersOverTime => _ordersOverTime;
-  List<TimeSeriesData> get productsSoldOverTime => _productsSoldOverTime;
+  List<TimeSeriesData> get bookingsOverTime => _bookingsOverTime; // Modified getter
+  List<TimeSeriesData> get peopleBookedOverTime => _peopleBookedOverTime; // Modified getter
   List<CategorySalesData> get categorySalesBreakdown => _categorySalesBreakdown;
   bool get isLoadingAdvanced => _isLoadingAdvanced;
   String? get errorAdvanced => _errorAdvanced;
@@ -109,12 +110,13 @@ class AdminDashboardProvider with ChangeNotifier {
     fetchAdvancedDashboardDataClientSide();
   }
 
+  // --- MODIFIED LOGIC FOR SIMPLE DASHBOARD (Bookings/Tours) ---
   Future<void> fetchSimpleDashboardMetricsClientSide() async {
     if (_isLoadingSimple) return;
     _isLoadingSimple = true;
     _errorSimple = null;
     if (_simpleMetrics == null) notifyListeners();
-    developer.log("Fetching simple dashboard metrics CLIENT-SIDE...", name: "AdminDashboardProvider");
+    developer.log("Fetching simple dashboard metrics CLIENT-SIDE (Bookings/Tours)...", name: "AdminDashboardProvider");
     try {
       int totalUsers = 0;
       try {
@@ -139,89 +141,100 @@ class AdminDashboardProvider with ChangeNotifier {
         developer.log("Error fetching new users: $e", name: "AdminDashboardProvider.ClientError.NewUsers");
         newUsersLast7Days = 0;
       }
-      int totalOrders = 0;
+
+      int totalBookings = 0; // Modified variable name
       double totalRevenue = 0.0;
-      List<aw_models.Document> allOrderDocuments = [];
-      int currentOffsetOrders = 0; int limitOrders = 100; bool hasMoreOrdersToFetch = true;
+      List<aw_models.Document> allBookingDocuments = []; // Modified list name
+      int currentOffsetBookings = 0; int limitBookings = 100; bool hasMoreBookingsToFetch = true; // Modified variable names
+
       try {
-        while(hasMoreOrdersToFetch) {
-          final ordersResponse = await _databases.listDocuments(
-            databaseId: APPWRITE_DATABASE_ID, collectionId: ORDERS_COLLECTION_ID,
-            queries: [aw.Query.limit(limitOrders), aw.Query.offset(currentOffsetOrders)],
+        while(hasMoreBookingsToFetch) {
+          final bookingsResponse = await _databases.listDocuments( // Modified collection ID
+            databaseId: APPWRITE_DATABASE_ID, collectionId: BOOKINGS_COLLECTION_ID,
+            queries: [aw.Query.limit(limitBookings), aw.Query.offset(currentOffsetBookings)],
           );
-          allOrderDocuments.addAll(ordersResponse.documents);
-          if (currentOffsetOrders == 0) totalOrders = ordersResponse.total;
-          if (ordersResponse.documents.length < limitOrders) hasMoreOrdersToFetch = false;
-          else currentOffsetOrders += limitOrders;
+          allBookingDocuments.addAll(bookingsResponse.documents);
+          if (currentOffsetBookings == 0) totalBookings = bookingsResponse.total; // Use totalBookings
+          if (bookingsResponse.documents.length < limitBookings) hasMoreBookingsToFetch = false;
+          else currentOffsetBookings += limitBookings;
         }
-        for (var orderDoc in allOrderDocuments) {
-          totalRevenue += (orderDoc.data['finalTotalAmount'] as num?)?.toDouble() ?? 0.0;
+        for (var bookingDoc in allBookingDocuments) {
+          totalRevenue += (bookingDoc.data['totalAmount'] as num?)?.toDouble() ?? 0.0; // Use 'totalAmount' from Booking model
         }
       } catch (e) {
-        developer.log("Error fetching orders for revenue/count: $e", name: "AdminDashboardProvider.ClientError.Orders");
+        developer.log("Error fetching bookings for revenue/count: $e", name: "AdminDashboardProvider.ClientError.Bookings");
       }
-      List<ProductSalesData> topSellingProductsData = [];
-      Map<String, int> productSaleCounts = {}; Map<String, String> productNames = {}; Map<String, String?> productOriginalIds = {};
-      List<aw_models.Document> allOrderItemsDocuments = [];
-      int currentOffsetItems = 0; int limitItems = 100; bool hasMoreItemsToFetch = true;
+
+      List<TourSalesData> topSellingToursData = []; // Modified list name and type
+      Map<String, int> tourBookingCounts = {}; // Counts number of bookings
+      Map<String, int> tourPeopleCounts = {};  // Counts total people booked
+      Map<String, String> tourNames = {};
+      Map<String, String?> tourOriginalIds = {};
+
       try {
-        while(hasMoreItemsToFetch) {
-          final orderItemsResponse = await _databases.listDocuments(
-            databaseId: APPWRITE_DATABASE_ID, collectionId: ORDER_ITEMS_COLLECTION_ID,
-            queries: [aw.Query.limit(limitItems), aw.Query.offset(currentOffsetItems)],
-          );
-          allOrderItemsDocuments.addAll(orderItemsResponse.documents);
-          if (orderItemsResponse.documents.length < limitItems) hasMoreItemsToFetch = false;
-          else currentOffsetItems += limitItems;
-        }
-        for (var itemDoc in allOrderItemsDocuments) {
-          final productId = itemDoc.data['productId'] as String?;
-          final productName = itemDoc.data['productName'] as String? ?? 'N/A';
-          final quantity = (itemDoc.data['quantity'] as num?)?.toInt() ?? 0;
-          if (productId != null) {
-            productSaleCounts[productId] = (productSaleCounts[productId] ?? 0) + quantity;
-            if (!productNames.containsKey(productId)) {
-              productNames[productId] = productName;
-              productOriginalIds[productId] = productId;
+        for (var bookingDoc in allBookingDocuments) {
+          final tourId = bookingDoc.data['tourId'] as String?;
+          final tourName = bookingDoc.data['tourName'] as String? ?? 'N/A';
+          final numberOfPeople = (bookingDoc.data['numberOfPeople'] as num?)?.toInt() ?? 0; // Get people count
+
+          if (tourId != null) {
+            tourBookingCounts[tourId] = (tourBookingCounts[tourId] ?? 0) + 1; // Count as 1 booking
+            tourPeopleCounts[tourId] = (tourPeopleCounts[tourId] ?? 0) + numberOfPeople;
+
+            if (!tourNames.containsKey(tourId)) {
+              tourNames[tourId] = tourName;
+              tourOriginalIds[tourId] = tourId;
             }
           }
         }
-        final sortedProducts = productSaleCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-        topSellingProductsData = sortedProducts.take(5).map((entry) => ProductSalesData(
-          productNames[entry.key] ?? 'Unknown Product', entry.value, productId: productOriginalIds[entry.key],
-        )).toList();
+
+        final sortedTours = tourBookingCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+
+        topSellingToursData = sortedTours.take(5).map((entry) {
+          final tourId = entry.key;
+          return TourSalesData(
+            tourNames[tourId] ?? 'Unknown Tour',
+            entry.value, // bookingsCount
+            tourPeopleCounts[tourId] ?? 0, // peopleCount
+            tourId: tourOriginalIds[tourId],
+          );
+        }).toList();
+
       } catch (e) {
-        developer.log("Error fetching top selling products: $e", name: "AdminDashboardProvider.ClientError.TopProducts");
+        developer.log("Error fetching top selling tours: $e", name: "AdminDashboardProvider.ClientError.TopTours");
       }
+
       _simpleMetrics = {
         'totalUsers': totalUsers, 'newUsersLast7Days': newUsersLast7Days,
-        'totalOrders': totalOrders, 'totalRevenue': totalRevenue,
-        'topSellingProducts': topSellingProductsData.map((p) => {'name': p.productName, 'count': p.quantity, 'productId': p.productId}).toList(),
+        'totalBookings': totalBookings, // Modified key name
+        'totalRevenue': totalRevenue,
+        'topSellingTours': topSellingToursData.map((p) => {'name': p.tourName, 'bookingsCount': p.bookingsCount, 'peopleCount': p.peopleCount, 'tourId': p.tourId}).toList(), // Modified key names
       };
-      _topSellingProductsList = topSellingProductsData;
+      _topSellingToursList = topSellingToursData; // Modified list name
     } catch (e) {
       _errorSimple = e.toString();
-      _simpleMetrics = {'totalUsers': 0, 'newUsersLast7Days': 0, 'totalOrders': 0, 'totalRevenue': 0.0, 'topSellingProducts': []};
-      _topSellingProductsList = [];
+      _simpleMetrics = {'totalUsers': 0, 'newUsersLast7Days': 0, 'totalBookings': 0, 'totalRevenue': 0.0, 'topSellingTours': []};
+      _topSellingToursList = [];
       developer.log("Error fetching simple metrics CLIENT-SIDE: $_errorSimple", name: "AdminDashboardProvider.FatalError");
     } finally {
       _isLoadingSimple = false;
       notifyListeners();
     }
   }
+  // --- END MODIFIED LOGIC FOR SIMPLE DASHBOARD ---
 
 
   void setAdvancedFilterType(AdvancedFilterType type) {
     _selectedFilterType = type;
     final now = DateTime.now();
-    _selectedYearAdv = now.year; // Luôn reset năm về hiện tại khi đổi kiểu lọc chính
-    _customDateRangeAdv = null; // Reset custom range
+    _selectedYearAdv = now.year;
+    _customDateRangeAdv = null;
 
     switch (type) {
       case AdvancedFilterType.weekMonthYear:
         _selectedMonthAdv = now.month;
-        _selectedWeekInMonthAdv = 1; // Mặc định tuần 1
-        _selectedQuarterAdv = ((_selectedMonthAdv! - 1) / 3).floor() + 1; // Tính quý từ tháng
+        _selectedWeekInMonthAdv = 1;
+        _selectedQuarterAdv = ((_selectedMonthAdv! - 1) / 3).floor() + 1;
         break;
       case AdvancedFilterType.monthYear:
         _selectedMonthAdv = now.month;
@@ -234,7 +247,7 @@ class AdminDashboardProvider with ChangeNotifier {
         _selectedWeekInMonthAdv = null;
         break;
       case AdvancedFilterType.yearOnly:
-      case AdvancedFilterType.dateRange: // Sẽ được set riêng
+      case AdvancedFilterType.dateRange:
         _selectedMonthAdv = null;
         _selectedQuarterAdv = null;
         _selectedWeekInMonthAdv = null;
@@ -250,7 +263,7 @@ class AdminDashboardProvider with ChangeNotifier {
     int? year,
     int? month,
     int? quarter,
-    int? weekInMonth, // Đổi tên từ week sang weekInMonth
+    int? weekInMonth,
     DateTimeRange? dateRange,
   }) {
     bool needsFetch = false;
@@ -263,14 +276,11 @@ class AdminDashboardProvider with ChangeNotifier {
       _selectedMonthAdv = month;
       if (_selectedFilterType == AdvancedFilterType.weekMonthYear) {
         _selectedQuarterAdv = ((_selectedMonthAdv! - 1) / 3).floor() + 1;
-        // Giữ nguyên tuần đã chọn hoặc reset về 1 nếu muốn
-        // _selectedWeekInMonthAdv = 1;
       }
       needsFetch = true;
     }
     if (quarter != null && _selectedQuarterAdv != quarter) {
       _selectedQuarterAdv = quarter;
-      // Nếu chọn quý, có thể muốn xóa chọn tháng/tuần cụ thể
       if (_selectedFilterType == AdvancedFilterType.quarterYear) {
         _selectedMonthAdv = null;
         _selectedWeekInMonthAdv = null;
@@ -283,7 +293,7 @@ class AdminDashboardProvider with ChangeNotifier {
     }
     if (dateRange != null && _customDateRangeAdv != dateRange) {
       _customDateRangeAdv = dateRange;
-      _selectedFilterType = AdvancedFilterType.dateRange; // Tự động chuyển type
+      _selectedFilterType = AdvancedFilterType.dateRange;
       needsFetch = true;
     }
 
@@ -293,6 +303,7 @@ class AdminDashboardProvider with ChangeNotifier {
     }
   }
 
+  // --- MODIFIED LOGIC FOR ADVANCED DASHBOARD (Bookings/Tours) ---
   Future<void> fetchAdvancedDashboardDataClientSide() async {
     if (_isLoadingAdvanced) return;
     _isLoadingAdvanced = true;
@@ -303,7 +314,7 @@ class AdminDashboardProvider with ChangeNotifier {
     DateTime endDate;
 
     developer.log(
-        "Fetching advanced data CLIENT-SIDE for: Type: $_selectedFilterType, Year: $_selectedYearAdv, M: $_selectedMonthAdv, Q: $_selectedQuarterAdv, W: $_selectedWeekInMonthAdv, Range: $_customDateRangeAdv",
+        "Fetching advanced data CLIENT-SIDE (Bookings/Tours) for: Type: $_selectedFilterType, Year: $_selectedYearAdv, M: $_selectedMonthAdv, Q: $_selectedQuarterAdv, W: $_selectedWeekInMonthAdv, Range: $_customDateRangeAdv",
         name: "AdminDashboardProvider");
 
     try {
@@ -337,7 +348,7 @@ class AdminDashboardProvider with ChangeNotifier {
 
           if (_selectedWeekInMonthAdv! < 4) {
             endDate = DateTime(_selectedYearAdv, _selectedMonthAdv!, startDate.day + 7);
-          } else { // Tuần 4: từ ngày 22 đến hết tháng
+          } else {
             endDate = (_selectedMonthAdv == 12)
                 ? DateTime(_selectedYearAdv + 1, 1, 1)
                 : DateTime(_selectedYearAdv, _selectedMonthAdv! + 1, 1);
@@ -346,32 +357,29 @@ class AdminDashboardProvider with ChangeNotifier {
         case AdvancedFilterType.dateRange:
           if (_customDateRangeAdv == null) throw Exception("Khoảng ngày tùy chỉnh chưa được chọn.");
           startDate = _customDateRangeAdv!.start;
-          endDate = _customDateRangeAdv!.end.add(const Duration(days: 1)); // Exclusive end
+          endDate = _customDateRangeAdv!.end.add(const Duration(days: 1));
           break;
       }
     } catch (e) {
       developer.log("Error calculating date range: $e", name: "AdminDashboardProvider.DateError");
       _isLoadingAdvanced = false;
       _errorAdvanced = "Lỗi xác định khoảng thời gian: $e";
-      _advancedSummary = null; _revenueOverTime = []; _ordersOverTime = [];
-      _productsSoldOverTime = []; _categorySalesBreakdown = [];
+      _advancedSummary = null; _revenueOverTime = []; _bookingsOverTime = [];
+      _peopleBookedOverTime = []; _categorySalesBreakdown = [];
       notifyListeners();
       return;
     }
     developer.log("Calculated date range for query: $startDate to $endDate", name: "AdminDashboardProvider");
 
-    // ... (Phần logic fetch và xử lý dữ liệu orders, order_items, categories giữ nguyên như trước) ...
-    // Đảm bảo phần này sử dụng đúng `startDate` và `endDate` vừa tính toán.
-    // Và hàm _aggregateDataForTimeSeries, _aggregateProductsSoldForTimeSeries sử dụng
-    // `chartGroupingPeriod` phù hợp.
     try {
-      List<aw_models.Document> relevantOrdersDocs = [];
+      // 1. Fetch relevant Bookings
+      List<aw_models.Document> relevantBookingsDocs = [];
       int currentOffset = 0; const int limit = 100; bool hasMore = true;
-      int totalOrdersInPeriod = 0;
+      int totalBookingsInPeriod = 0;
 
       while (hasMore) {
-        final ordersResponse = await _databases.listDocuments(
-          databaseId: APPWRITE_DATABASE_ID, collectionId: ORDERS_COLLECTION_ID,
+        final bookingsResponse = await _databases.listDocuments(
+          databaseId: APPWRITE_DATABASE_ID, collectionId: BOOKINGS_COLLECTION_ID, // Changed collection
           queries: [
             aw.Query.greaterThanEqual('\$createdAt', startDate.toIso8601String()),
             aw.Query.lessThan('\$createdAt', endDate.toIso8601String()),
@@ -379,59 +387,48 @@ class AdminDashboardProvider with ChangeNotifier {
             aw.Query.orderDesc('\$createdAt')
           ],
         );
-        relevantOrdersDocs.addAll(ordersResponse.documents);
+        relevantBookingsDocs.addAll(bookingsResponse.documents);
         if (currentOffset == 0) {
           final totalQueryResponse = await _databases.listDocuments(
-              databaseId: APPWRITE_DATABASE_ID, collectionId: ORDERS_COLLECTION_ID,
+              databaseId: APPWRITE_DATABASE_ID, collectionId: BOOKINGS_COLLECTION_ID,
               queries: [
                 aw.Query.greaterThanEqual('\$createdAt', startDate.toIso8601String()),
                 aw.Query.lessThan('\$createdAt', endDate.toIso8601String()),
                 aw.Query.limit(1)
               ]
           );
-          totalOrdersInPeriod = totalQueryResponse.total;
+          totalBookingsInPeriod = totalQueryResponse.total;
         }
-        if (ordersResponse.documents.length < limit) hasMore = false;
+        if (bookingsResponse.documents.length < limit) hasMore = false;
         else currentOffset += limit;
       }
-      developer.log("Fetched ${relevantOrdersDocs.length} of $totalOrdersInPeriod orders for the period.", name: "AdminDashboardProvider");
+      developer.log("Fetched ${relevantBookingsDocs.length} of $totalBookingsInPeriod bookings for the period.", name: "AdminDashboardProvider");
 
-      double currentPeriodRevenue = 0; int currentPeriodProductsSoldCount = 0;
-      List<String> orderIdsInPeriod = relevantOrdersDocs.map((doc) => doc.$id).toList();
-      Map<String, List<aw_models.Document>> orderItemsByOrderId = {};
+      // 2. Calculate Summary Metrics & Tour Category Cache
+      double currentPeriodRevenue = 0;
+      int currentPeriodPeopleBookedCount = 0;
+      Map<String, String?> tourIdToCategoryIdCache = {};
 
-      if (orderIdsInPeriod.isNotEmpty) {
-        List<String> orderItemQueriesStrings = [aw.Query.limit(100).toString()];
-        if (orderIdsInPeriod.length <= 2000) { // Appwrite limit for Query.equal array
-          orderItemQueriesStrings.add(aw.Query.equal('orderId', orderIdsInPeriod).toString());
-        }
-        List<aw_models.Document> allRelevantOrderItemsDocs = [];
-        int currentOffsetOI = 0; const int limitOI = 100; bool hasMoreOI = true;
-        while(hasMoreOI){
-          List<String> currentBatchQueriesStrings = List.from(orderItemQueriesStrings);
-          currentBatchQueriesStrings.add(aw.Query.offset(currentOffsetOI).toString());
-          final itemsResponse = await _databases.listDocuments(
-              databaseId: APPWRITE_DATABASE_ID, collectionId: ORDER_ITEMS_COLLECTION_ID,
-              queries: currentBatchQueriesStrings
-          );
-          allRelevantOrderItemsDocs.addAll(itemsResponse.documents);
-          if(itemsResponse.documents.length < limitOI) hasMoreOI = false;
-          else currentOffsetOI += limitOI;
-        }
-        for (var itemDoc in allRelevantOrderItemsDocs) {
-          final orderId = itemDoc.data['orderId'] as String;
-          if (orderIdsInPeriod.contains(orderId)) {
-            orderItemsByOrderId.putIfAbsent(orderId, () => []).add(itemDoc);
-            currentPeriodProductsSoldCount += (itemDoc.data['quantity'] as num?)?.toInt() ?? 0;
+      for (var bookingDoc in relevantBookingsDocs) {
+        currentPeriodRevenue += (bookingDoc.data['totalAmount'] as num?)?.toDouble() ?? 0.0;
+        currentPeriodPeopleBookedCount += (bookingDoc.data['numberOfPeople'] as num?)?.toInt() ?? 0;
+
+        final tourId = bookingDoc.data['tourId'] as String?;
+        if (tourId != null && !tourIdToCategoryIdCache.containsKey(tourId)) {
+          try {
+            final tourDoc = await _databases.getDocument(databaseId: APPWRITE_DATABASE_ID, collectionId: TOURS_COLLECTION_ID, documentId: tourId);
+            tourIdToCategoryIdCache[tourId] = tourDoc.data['categoryId'] as String?;
+          } catch (e) {
+            developer.log("Error fetching tour $tourId for category: $e", name: "AdminDashboardProvider.ClientError.TourCategory");
+            tourIdToCategoryIdCache[tourId] = null;
           }
         }
       }
-      for (var orderDoc in relevantOrdersDocs) {
-        currentPeriodRevenue += (orderDoc.data['finalTotalAmount'] as num?)?.toDouble() ?? 0.0;
-      }
+
       _advancedSummary = {
-        'totalOrders': totalOrdersInPeriod, 'totalRevenue': currentPeriodRevenue,
-        'totalProductsSold': currentPeriodProductsSoldCount,
+        'totalBookings': totalBookingsInPeriod, // Modified key
+        'totalRevenue': currentPeriodRevenue,
+        'totalPeopleBooked': currentPeriodPeopleBookedCount, // Modified key
       };
 
       String chartGroupingPeriod = 'daily';
@@ -447,129 +444,132 @@ class AdminDashboardProvider with ChangeNotifier {
           break;
       }
 
-      _revenueOverTime = _aggregateDataForTimeSeries(relevantOrdersDocs, (doc) => (doc.data['finalTotalAmount'] as num?)?.toDouble() ?? 0.0, startDate, endDate, chartGroupingPeriod);
-      _ordersOverTime = _aggregateDataForTimeSeries(relevantOrdersDocs, (doc) => 1.0, startDate, endDate, chartGroupingPeriod);
-      List<MapEntry<DateTime, int>> productQuantitiesByDate = [];
-      for(var orderDoc in relevantOrdersDocs) {
-        final orderDate = DateTime.tryParse(orderDoc.$createdAt ?? '');
-        if (orderDate == null) continue;
-        final itemsForThisOrder = orderItemsByOrderId[orderDoc.$id] ?? [];
-        for (var itemDoc in itemsForThisOrder) {
-          productQuantitiesByDate.add(MapEntry(orderDate, (itemDoc.data['quantity'] as num?)?.toInt() ?? 0));
-        }
-      }
-      _productsSoldOverTime = _aggregateProductsSoldForTimeSeries(productQuantitiesByDate, startDate, endDate, chartGroupingPeriod);
+      // 3. Aggregate Time Series Data
+      // Revenue
+      _revenueOverTime = _aggregateDataForTimeSeries(relevantBookingsDocs, (doc) => (doc.data['totalAmount'] as num?)?.toDouble() ?? 0.0, startDate, endDate, chartGroupingPeriod);
 
-      Map<String, double> revenueByCategory = {}; Map<String, int> quantityByCategory = {}; Map<String, String> categoryIdToName = {};
+      // Bookings Count
+      _bookingsOverTime = _aggregateDataForTimeSeries(relevantBookingsDocs, (doc) => 1.0, startDate, endDate, chartGroupingPeriod); // Modified list name
+
+      // People Booked
+      List<MapEntry<DateTime, int>> peopleBookedQuantitiesByDate = [];
+      for(var bookingDoc in relevantBookingsDocs) {
+        final bookingDate = DateTime.tryParse(bookingDoc.$createdAt ?? '');
+        if (bookingDate == null) continue;
+        peopleBookedQuantitiesByDate.add(MapEntry(bookingDate, (bookingDoc.data['numberOfPeople'] as num?)?.toInt() ?? 0));
+      }
+      _peopleBookedOverTime = _aggregateProductsSoldForTimeSeries(peopleBookedQuantitiesByDate, startDate, endDate, chartGroupingPeriod); // Modified list name
+
+      // 4. Category Breakdown
+      Map<String, double> revenueByCategory = {};
+      Map<String, int> bookingsCountByCategory = {};
+      Map<String, String> categoryIdToName = {};
+
       try {
         final categoriesResponse = await _databases.listDocuments(databaseId: APPWRITE_DATABASE_ID, collectionId: CATEGORIES_COLLECTION_ID, queries: [aw.Query.limit(100)]);
         for (var catDoc in categoriesResponse.documents) categoryIdToName[catDoc.$id] = catDoc.data['name'] as String? ?? 'N/A';
       } catch (e) { developer.log("Error fetching categories: $e", name: "AdminDashboardProvider.ClientError.Categories"); }
-      Map<String, String?> productToCategoryIdCache = {};
-      for (var orderId in orderIdsInPeriod) {
-        final items = orderItemsByOrderId[orderId] ?? [];
-        for (var itemDoc in items) {
-          String? categoryId = itemDoc.data['categoryId'] as String?;
-          final productId = itemDoc.data['productId'] as String?;
-          if (categoryId == null && productId != null) {
-            if (productToCategoryIdCache.containsKey(productId)) categoryId = productToCategoryIdCache[productId];
-            else {
-              try {
-                final productDoc = await _databases.getDocument(databaseId: APPWRITE_DATABASE_ID, collectionId: PRODUCTS_COLLECTION_ID, documentId: productId);
-                categoryId = productDoc.data['categoryId'] as String?; productToCategoryIdCache[productId] = categoryId;
-              } catch (e) { developer.log("Error fetching product $productId for category: $e", name: "AdminDashboardProvider.ClientError.ProductCategory");}
-            }
-          }
-          if (categoryId != null) {
-            final revenue = (itemDoc.data['priceAtPurchase'] as num?)?.toDouble() ?? 0.0;
-            final quantity = (itemDoc.data['quantity'] as num?)?.toInt() ?? 0;
-            revenueByCategory[categoryId] = (revenueByCategory[categoryId] ?? 0) + (revenue * quantity);
-            quantityByCategory[categoryId] = (quantityByCategory[categoryId] ?? 0) + quantity;
-          }
+
+      for (var bookingDoc in relevantBookingsDocs) {
+        final tourId = bookingDoc.data['tourId'] as String?;
+        final categoryId = tourId != null ? tourIdToCategoryIdCache[tourId] : null;
+
+        if (categoryId != null) {
+          final revenue = (bookingDoc.data['totalAmount'] as num?)?.toDouble() ?? 0.0;
+
+          bookingsCountByCategory[categoryId] = (bookingsCountByCategory[categoryId] ?? 0) + 1;
+          revenueByCategory[categoryId] = (revenueByCategory[categoryId] ?? 0) + revenue;
         }
       }
+
       _categorySalesBreakdown = revenueByCategory.entries.map((entry) => CategorySalesData(
-          categoryIdToName[entry.key] ?? entry.key, entry.value, quantityByCategory[entry.key] ?? 0, categoryId: entry.key
+          categoryIdToName[entry.key] ?? entry.key,
+          entry.value,
+          bookingsCountByCategory[entry.key] ?? 0,
+          categoryId: entry.key
       )).toList()..sort((a,b) => b.revenue.compareTo(a.revenue));
+
       developer.log("Advanced data fetched CLIENT-SIDE. Summary: $_advancedSummary, RevenueTrend points: ${_revenueOverTime.length}", name: "AdminDashboardProvider.Success");
 
     } catch (e) {
       _errorAdvanced = e.toString();
-      _advancedSummary = null; _revenueOverTime = []; _ordersOverTime = [];
-      _productsSoldOverTime = []; _categorySalesBreakdown = [];
+      _advancedSummary = null; _revenueOverTime = []; _bookingsOverTime = [];
+      _peopleBookedOverTime = []; _categorySalesBreakdown = [];
       developer.log("Error fetching advanced data CLIENT-SIDE: $_errorAdvanced", name: "AdminDashboardProvider.FatalError");
     } finally {
       _isLoadingAdvanced = false;
       notifyListeners();
     }
   }
+  // --- END MODIFIED LOGIC FOR ADVANCED DASHBOARD ---
 
 
   List<TimeSeriesData> _aggregateDataForTimeSeries(
-      List<aw_models.Document> orders,
+      List<aw_models.Document> documents,
       double Function(aw_models.Document) getValue,
       DateTime reportStartDate,
       DateTime reportEndDate,
       String chartGroupingPeriod) {
     Map<DateTime, double> aggregatedData = {};
-    for (var orderDoc in orders) {
-      final orderDate = DateTime.tryParse(orderDoc.$createdAt ?? '');
-      if (orderDate == null || orderDate.isBefore(reportStartDate) || orderDate.isAfter(reportEndDate)) continue;
+    for (var doc in documents) {
+      final docDate = DateTime.tryParse(doc.$createdAt ?? '');
+      if (docDate == null || docDate.isBefore(reportStartDate) || docDate.isAfter(reportEndDate)) continue;
       DateTime keyDate;
       switch (chartGroupingPeriod) {
         case 'weekly':
-          keyDate = orderDate.subtract(Duration(days: orderDate.weekday - 1));
+          keyDate = docDate.subtract(Duration(days: docDate.weekday - 1));
           keyDate = DateTime(keyDate.year, keyDate.month, keyDate.day); break;
         case 'monthly_in_year':
-          keyDate = DateTime(orderDate.year, orderDate.month, 1); break;
-        case 'monthly_in_quarter': // Nếu muốn hiển thị theo tháng trong quý
-          keyDate = DateTime(orderDate.year, orderDate.month, 1); break;
-        case 'daily_in_month': // Nếu muốn hiển thị theo ngày trong tháng
-          keyDate = DateTime(orderDate.year, orderDate.month, orderDate.day); break;
-        case 'daily_in_week': // Nếu muốn hiển thị theo ngày trong tuần
-          keyDate = DateTime(orderDate.year, orderDate.month, orderDate.day); break;
-        case 'daily_in_quarter_month': // Dùng chung cho hiển thị ngày trong tháng/quý
-          keyDate = DateTime(orderDate.year, orderDate.month, orderDate.day); break;
-        case 'annually': // Hiển thị theo năm (ít dùng cho trend chi tiết)
-          keyDate = DateTime(orderDate.year, 1, 1); break;
+          keyDate = DateTime(docDate.year, docDate.month, 1); break;
+        case 'monthly_in_quarter':
+          keyDate = DateTime(docDate.year, docDate.month, 1); break;
+        case 'daily_in_month':
+          keyDate = DateTime(docDate.year, docDate.month, docDate.day); break;
+        case 'daily_in_week':
+          keyDate = DateTime(docDate.year, docDate.month, docDate.day); break;
+        case 'daily_in_quarter_month':
+          keyDate = DateTime(docDate.year, docDate.month, docDate.day); break;
+        case 'annually':
+          keyDate = DateTime(docDate.year, 1, 1); break;
         case 'daily':
         default:
-          keyDate = DateTime(orderDate.year, orderDate.month, orderDate.day); break;
+          keyDate = DateTime(docDate.year, docDate.month, docDate.day); break;
       }
-      aggregatedData[keyDate] = (aggregatedData[keyDate] ?? 0) + getValue(orderDoc);
+      aggregatedData[keyDate] = (aggregatedData[keyDate] ?? 0) + getValue(doc);
     }
     return aggregatedData.entries.map((entry) => TimeSeriesData(entry.key, entry.value)).toList()..sort((a, b) => a.time.compareTo(b.time));
   }
 
+  // Renamed from _aggregateProductsSoldForTimeSeries for clarity (used for people booked)
   List<TimeSeriesData> _aggregateProductsSoldForTimeSeries(
-      List<MapEntry<DateTime, int>> productQuantitiesByDate,
+      List<MapEntry<DateTime, int>> quantitiesByDate,
       DateTime reportStartDate,
       DateTime reportEndDate,
       String chartGroupingPeriod) {
     Map<DateTime, double> aggregatedData = {};
-    for (var entry in productQuantitiesByDate) {
-      final orderDate = entry.key; final quantity = entry.value;
-      if (orderDate.isBefore(reportStartDate) || orderDate.isAfter(reportEndDate)) continue;
+    for (var entry in quantitiesByDate) {
+      final date = entry.key; final quantity = entry.value;
+      if (date.isBefore(reportStartDate) || date.isAfter(reportEndDate)) continue;
       DateTime keyDate;
       switch (chartGroupingPeriod) {
         case 'weekly':
-          keyDate = orderDate.subtract(Duration(days: orderDate.weekday - 1));
+          keyDate = date.subtract(Duration(days: date.weekday - 1));
           keyDate = DateTime(keyDate.year, keyDate.month, keyDate.day); break;
         case 'monthly_in_year':
-          keyDate = DateTime(orderDate.year, orderDate.month, 1); break;
+          keyDate = DateTime(date.year, date.month, 1); break;
         case 'monthly_in_quarter':
-          keyDate = DateTime(orderDate.year, orderDate.month, 1); break;
+          keyDate = DateTime(date.year, date.month, 1); break;
         case 'daily_in_month':
-          keyDate = DateTime(orderDate.year, orderDate.month, orderDate.day); break;
+          keyDate = DateTime(date.year, date.month, date.day); break;
         case 'daily_in_week':
-          keyDate = DateTime(orderDate.year, orderDate.month, orderDate.day); break;
+          keyDate = DateTime(date.year, date.month, date.day); break;
         case 'daily_in_quarter_month':
-          keyDate = DateTime(orderDate.year, orderDate.month, orderDate.day); break;
+          keyDate = DateTime(date.year, date.month, date.day); break;
         case 'annually':
-          keyDate = DateTime(orderDate.year, 1, 1); break;
+          keyDate = DateTime(date.year, 1, 1); break;
         case 'daily':
         default:
-          keyDate = DateTime(orderDate.year, orderDate.month, orderDate.day); break;
+          keyDate = DateTime(date.year, date.month, date.day); break;
       }
       aggregatedData[keyDate] = (aggregatedData[keyDate] ?? 0) + quantity.toDouble();
     }

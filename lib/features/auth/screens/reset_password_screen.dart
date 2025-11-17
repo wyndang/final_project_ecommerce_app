@@ -3,10 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:final_project/services/appwrite_service.dart';
 import 'package:final_project/features/auth/screens/login_screen.dart';
-import 'package:final_project/providers/auth_provider.dart'; // Để clear lỗi nếu có
+import 'package:final_project/providers/auth_provider.dart'; // To clear errors if any
+import 'package:final_project/widgets/common_app_header.dart'; // IMPORT ĐỂ LẤY kPastelGradient
+
+// ================== THÊM IMPORT NÀY ==================
+import 'package:final_project/widgets/blurred_container.dart';
+// ===================================================
 
 class ResetPasswordScreen extends StatefulWidget {
-  static const routeName = '/reset-password-handler'; // Route này thường được gọi từ deep link
+  static const routeName = '/reset-password-handler'; // Route usually called from deep link
   final String userId;
   final String secret;
 
@@ -48,11 +53,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Mật khẩu đã được đặt lại thành công! Vui lòng đăng nhập.'),
+            content: Text('Password has been successfully reset! Please log in.'),
             backgroundColor: Colors.green,
           ),
         );
-        authProvider.logout(); // Đăng xuất người dùng hiện tại (nếu có) trước khi chuyển đến login
+        authProvider.logout(); // Log out current user (if any) before navigating to login
         Navigator.of(context).pushNamedAndRemoveUntil(LoginScreen.routeName, (route) => false);
       }
     } catch (e) {
@@ -62,7 +67,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi đặt lại mật khẩu: $_error'),
+            content: Text('Password reset error: $_error'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -78,75 +83,131 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      // ================== THAY ĐỔI NỀN ==================
+      backgroundColor: Colors.transparent,
+      // ==================================================
       appBar: AppBar(
-        title: Text('Đặt lại mật khẩu', style: theme.appBarTheme.titleTextStyle),
-        backgroundColor: theme.scaffoldBackgroundColor, // Hoặc màu appbar của bạn
+        title: Text('Reset Password', style: theme.appBarTheme.titleTextStyle),
+        // ================== THAY ĐỔI APPBAR ==================
+        backgroundColor: Colors.transparent, // Or your app bar color
         elevation: 0,
+        // ===================================================
         iconTheme: theme.appBarTheme.iconTheme,
       ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20.0),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Tạo mật khẩu mới',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall?.copyWith(fontSize: 22),
-                  ),
-                  const SizedBox(height: 24),
-                  TextFormField(
-                    controller: _newPasswordController,
-                    decoration: const InputDecoration(
-                      labelText: 'Mật khẩu mới',
-                      prefixIcon: Icon(Icons.lock_outline),
+          // ========================================================
+          // THAY ĐỔI: Dùng BlurredContainer thay cho ConstrainedBox
+          // ========================================================
+          child: BlurredContainer(
+            borderRadius: BorderRadius.circular(16.0),
+            padding: const EdgeInsets.all(24.0),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Create New Password',
+                      textAlign: TextAlign.center,
+                      // ================== THAY ĐỔI FONT ==================
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                          fontFamily: 'Sixtyfour', // THAY ĐỔI
+                          fontSize: 22
+                      ),
+                      // ===================================================
                     ),
-                    obscureText: true,
-                    validator: (value) {
-                      if (value == null || value.isEmpty) return 'Vui lòng nhập mật khẩu mới';
-                      if (value.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _confirmPasswordController,
-                    decoration: const InputDecoration(
-                      labelText: 'Xác nhận mật khẩu mới',
-                      prefixIcon: Icon(Icons.lock),
+                    const SizedBox(height: 24),
+                    TextFormField(
+                      controller: _newPasswordController,
+                      decoration: const InputDecoration(
+                        labelText: 'New Password',
+                        prefixIcon: Icon(Icons.lock_outline),
+                      ),
+                      obscureText: true,
+                      validator: (value) {
+                        if (value == null || value.isEmpty) return 'Please enter a new password';
+                        if (value.length < 8) return 'Password must be at least 8 characters';
+                        return null;
+                      },
                     ),
-                    obscureText: true,
-                    validator: (value) {
-                      if (value == null || value.isEmpty) return 'Vui lòng xác nhận mật khẩu';
-                      if (value != _newPasswordController.text) return 'Mật khẩu không khớp';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10.0),
-                      child: Text(_error!, style: TextStyle(color: theme.colorScheme.error, fontSize: 12)),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _confirmPasswordController,
+                      decoration: const InputDecoration(
+                        labelText: 'Confirm New Password',
+                        prefixIcon: Icon(Icons.lock),
+                      ),
+                      obscureText: true,
+                      validator: (value) {
+                        if (value == null || value.isEmpty) return 'Please confirm the password';
+                        if (value != _newPasswordController.text) return 'Passwords do not match';
+                        return null;
+                      },
                     ),
-                  ElevatedButton(
-                    style: theme.elevatedButtonTheme.style?.copyWith(
-                        minimumSize: MaterialStateProperty.all(const Size(double.infinity, 48))
+                    const SizedBox(height: 24),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10.0),
+                        child: Text(_error!, style: TextStyle(color: theme.colorScheme.error, fontSize: 12)),
+                      ),
+
+                    // ========================================================
+                    // THAY ĐỔI: Nút bấm với Gradient
+                    // ========================================================
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        padding: EdgeInsets.zero,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
+                        minimumSize: const Size(double.infinity, 48), // Giữ nguyên Size
+                      ),
+                      onPressed: _isLoading ? null : _submitResetPassword,
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          // ================== THAY ĐỔI GRADIENT ==================
+                          gradient: kPastelGradient, // SỬ DỤNG GRADIENT HỒNG/XANH
+                          // ===================================================
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 48.0), // Khớp với minimumSize
+                          alignment: Alignment.center,
+                          child: _isLoading
+                              ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              // ================== THAY ĐỔI MÀU LOADING ==================
+                              child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2.5)
+                            // ======================================================
+                          )
+                              : const Text(
+                            'Reset Password',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'Caudex',
+                                fontSize: 14,
+                                // ================== THAY ĐỔI MÀU CHỮ ==================
+                                color: Colors.black // ĐỔI SANG ĐEN
+                              // ====================================================
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    onPressed: _isLoading ? null : _submitResetPassword,
-                    child: _isLoading
-                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                        : const Text('Đặt lại mật khẩu'),
-                  ),
-                ],
+                    // ================== KẾT THÚC THAY ĐỔI ==================
+                  ],
+                ),
               ),
             ),
           ),
+          // ================== KẾT THÚC THAY ĐỔI ==================
         ),
       ),
     );

@@ -7,9 +7,13 @@ import 'package:final_project/providers/user_profile_provider.dart';
 import 'package:final_project/features/home/screens/landing_screen.dart';
 import 'package:final_project/features/auth/screens/register_screen.dart';
 import 'package:final_project/features/admin/screens/admin_layout_screen.dart';
-// IMPORT THE NEW HEADER WIDGET
-import 'package:final_project/widgets/common_app_header.dart';
+import 'package:final_project/widgets/common_app_header.dart'; // ĐÃ IMPORT kPastelGradient
 import 'package:final_project/features/cart/screens/cart_screen.dart';
+
+// ================== THÊM IMPORT NÀY ==================
+import 'package:final_project/widgets/blurred_container.dart';
+// ===================================================
+
 
 class LoginScreen extends StatefulWidget {
   static const String routeName = '/login';
@@ -24,11 +28,10 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  // Header dimensions
   final double _headerPaddingHorizontal = 10;
   final double _headerPaddingVerticalSmall = 2.5;
   final double _searchBarHeight = 31;
-  final double _mainAppBarContentHeight = 90; // Height for FixedHeaderPart content
+  final double _mainAppBarContentHeight = 90;
 
   late UserProfileProvider _userProfileProviderForDialogs;
 
@@ -52,33 +55,37 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  void _navigateToCategory(BuildContext context, String categoryId, String categoryName) {
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      LandingScreen.routeName,
+          (route) => false,
+      arguments: {
+        'initialCategoryId': categoryId,
+        'initialCategoryName': categoryName,
+      },
+    );
+  }
+
   void _loginUser(BuildContext context) async {
     if (_formKey.currentState!.validate()) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      // Không cần lấy cartProvider và profileProvider ở đây nữa vì AuthProvider sẽ xử lý load sau login
-
       final success = await authProvider.login(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
 
       if (mounted) {
-        if (success && authProvider.currentUser != null) { // Đảm bảo currentUser không null
-          // Tải dữ liệu user (profile, cart) sau khi đăng nhập thành công
-          // AuthProvider đã gọi _checkAdminStatus bên trong login()
-          // Các provider khác nên lắng nghe sự thay đổi của AuthProvider để tự load dữ liệu
-          // Ví dụ: UserProfileProvider và CartProvider có thể có listener cho AuthProvider
-          // Hoặc bạn có thể trigger load ở đây:
+        if (success && authProvider.currentUser != null) {
           final profileProvider = Provider.of<UserProfileProvider>(context, listen: false);
           final cartProvider = Provider.of<CartProvider>(context, listen: false);
-          await profileProvider.loadUserProfile(authProvider.currentUser!.$id); // Load profile
+          await profileProvider.loadUserProfile(authProvider.currentUser!.$id);
           if (!profileProvider.errorOccurredLoadingProfilePublic && profileProvider.userProfile != null) {
-            await profileProvider.loadAddresses(authProvider.currentUser!.$id); // Load addresses
+            await profileProvider.loadAddresses(authProvider.currentUser!.$id);
           }
-          await cartProvider.loadCart(authProvider.currentUser!.$id); // Load cart
+          await cartProvider.loadCart(authProvider.currentUser!.$id);
 
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Đăng nhập thành công!'), backgroundColor: Colors.green),
+            const SnackBar(content: Text('Login successful!'), backgroundColor: Colors.green),
           );
 
           if (authProvider.isAdmin) {
@@ -90,14 +97,14 @@ class _LoginScreenState extends State<LoginScreen> {
           if (authProvider.error != null) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Lỗi đăng nhập: ${authProvider.error}'),
+                content: Text('Login error: ${authProvider.error}'),
                 backgroundColor: Theme.of(context).colorScheme.error,
               ),
             );
-          } else if (!success) { // Trường hợp login thất bại mà không có lỗi cụ thể từ provider
+          } else if (!success) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: const Text('Đăng nhập thất bại. Vui lòng thử lại.'),
+                content: const Text('Login failed. Please try again.'),
                 backgroundColor: Theme.of(context).colorScheme.error,
               ),
             );
@@ -138,16 +145,22 @@ class _LoginScreenState extends State<LoginScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'Đăng nhập',
+            'Log in',
             textAlign: TextAlign.center,
-            style: theme.textTheme.headlineSmall?.copyWith(fontSize: 26, fontWeight: FontWeight.bold),
+            // ================== THAY ĐỔI FONT ==================
+            style: theme.textTheme.headlineSmall?.copyWith(
+                fontFamily: 'Sixtyfour',
+                fontSize: 26,
+                fontWeight: FontWeight.bold
+            ),
+            // ===================================================
           ),
           const SizedBox(height: 30),
           TextFormField(
             controller: _emailController,
             decoration: InputDecoration(
               labelText: 'Email',
-              hintText: 'Nhập email của bạn',
+              hintText: 'Enter your email',
               prefixIcon: const Icon(Icons.email_outlined),
             ),
             keyboardType: TextInputType.emailAddress,
@@ -157,9 +170,9 @@ class _LoginScreenState extends State<LoginScreen> {
               }
             },
             validator: (value) {
-              if (value == null || value.trim().isEmpty) return 'Vui lòng nhập email';
+              if (value == null || value.trim().isEmpty) return 'Please enter your email';
               if (!RegExp(r"^[a-zA-Z0-9.a-zA-Z0-9.!#$%&'*+-/=?^_`{|}~]+@[a-zA-Z0-9]+\.[a-zA-Z]+").hasMatch(value.trim())) {
-                return 'Email không hợp lệ';
+                return 'Invalid email';
               }
               return null;
             },
@@ -168,8 +181,8 @@ class _LoginScreenState extends State<LoginScreen> {
           TextFormField(
             controller: _passwordController,
             decoration: InputDecoration(
-              labelText: 'Mật khẩu',
-              hintText: 'Nhập mật khẩu của bạn',
+              labelText: 'Password',
+              hintText: 'Enter your password',
               prefixIcon: const Icon(Icons.lock_outline),
             ),
             obscureText: true,
@@ -179,8 +192,8 @@ class _LoginScreenState extends State<LoginScreen> {
               }
             },
             validator: (value) {
-              if (value == null || value.isEmpty) return 'Vui lòng nhập mật khẩu';
-              if (value.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự';
+              if (value == null || value.isEmpty) return 'Please enter your password';
+              if (value.length < 8) return 'Password must be at least 8 characters';
               return null;
             },
           ),
@@ -189,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: _showForgotPasswordDialogInLogin,
-              child: const Text('Quên mật khẩu?'),
+              child: const Text('Forgot password?'),
             ),
           ),
           const SizedBox(height: 25),
@@ -202,23 +215,62 @@ class _LoginScreenState extends State<LoginScreen> {
                 textAlign: TextAlign.center,
               ),
             ),
+
+          // ========================================================
+          // THAY ĐỔI: Nút bấm với Gradient VÀ Loading Indicator
+          // ========================================================
           ElevatedButton(
-            style: theme.elevatedButtonTheme.style?.copyWith(
-              minimumSize: MaterialStateProperty.all(const Size(double.infinity, 50)),
-            ),
             onPressed: authProvider.isLoading ? null : () => _loginUser(context),
-            child: authProvider.isLoading
-                ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                : const Text('Đăng nhập'),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                padding: EdgeInsets.zero,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
+                minimumSize: const Size(double.infinity, 48) // Giữ nguyên Size
+            ),
+            child: Ink(
+              decoration: BoxDecoration(
+                // ================== THAY ĐỔI GRADIENT ==================
+                gradient: kPastelGradient, // SỬ DỤNG GRADIENT HỒNG/XANH
+                // ===================================================
+                borderRadius: BorderRadius.circular(50),
+              ),
+              child: Container(
+                constraints: BoxConstraints(minHeight: 48.0), // Khớp với minimumSize
+                alignment: Alignment.center,
+                child: authProvider.isLoading // THÊM LOGIC LOADING
+                    ? const SizedBox(
+                  width: 24,
+                  height: 24,
+                  // ================== THAY ĐỔI MÀU LOADING ==================
+                  child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2.5),
+                  // ======================================================
+                )
+                    : const Text( // Giữ nguyên Text
+                  'Đăng nhập',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Caudex',
+                      fontSize: 14,
+                      // ================== THAY ĐỔI MÀU CHỮ ==================
+                      color: Colors.black // ĐỔI SANG ĐEN
+                    // ====================================================
+                  ),
+                ),
+              ),
+            ),
           ),
+          // ================== KẾT THÚC THAY ĐỔI ==================
+
           const SizedBox(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text("Chưa có tài khoản?", style: theme.textTheme.bodyMedium),
+              Text("Don't have an account?", style: theme.textTheme.bodyMedium),
               TextButton(
                 onPressed: _navigateToRegister,
-                child: Text('Đăng ký ngay', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
+                child: Text('Register now', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -236,33 +288,36 @@ class _LoginScreenState extends State<LoginScreen> {
     double maxFormWidth = isDesktopOrTablet ? 450 : screenWidth * 0.9;
 
     return Scaffold(
-      // Use FixedHeaderPart for the appBar
+      // ================== THAY ĐỔI NỀN ==================
+      backgroundColor: Colors.transparent,
+      // ==================================================
       appBar: FixedHeaderPart(
         mainAppBarContentHeight: _mainAppBarContentHeight,
         headerPaddingHorizontal: _headerPaddingHorizontal,
         headerPaddingVerticalSmall: _headerPaddingVerticalSmall,
         searchBarHeight: _searchBarHeight,
         onSwitchToLandingMode: _navigateToHome,
-        onCartPressed: () => Navigator.of(context).pushNamed(CartScreen.routeName),
         onSearchSubmitted: _handleSearchSubmitted,
+        onCategorySelected: (catId, catName) => _navigateToCategory(context, catId, catName),
+        selectedCategoryId: null,
       ),
-      body: Center( // Center the form content
-        child: SingleChildScrollView( // Allow scrolling if form is too long
+      body: Center(
+        child: SingleChildScrollView(
           child: Container(
             constraints: BoxConstraints(maxWidth: maxFormWidth),
             padding: EdgeInsets.symmetric(
                 horizontal: isDesktopOrTablet ? 40.0 : 20.0,
                 vertical: 30.0
             ),
-            child: Card(
-              elevation: isDesktopOrTablet ? 8.0 : 4.0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
-              color: theme.cardTheme.color?.withOpacity(0.95),
-              child: Padding(
-                padding: EdgeInsets.all(isDesktopOrTablet ? 32.0 : 24.0),
-                child: _buildLoginForm(theme, authProvider),
-              ),
+            // ========================================================
+            // THAY ĐỔI: Dùng BlurredContainer thay cho Card
+            // ========================================================
+            child: BlurredContainer(
+              borderRadius: BorderRadius.circular(16.0), // Giữ nguyên bo góc
+              padding: EdgeInsets.all(isDesktopOrTablet ? 32.0 : 24.0), // Giữ nguyên padding
+              child: _buildLoginForm(theme, authProvider),
             ),
+            // ================== KẾT THÚC THAY ĐỔI ==================
           ),
         ),
       ),

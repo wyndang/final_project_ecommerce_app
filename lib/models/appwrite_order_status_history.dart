@@ -23,27 +23,50 @@ class AppwriteOrderStatusHistory {
       orderId: data['orderId'] ?? '',
       status: data['status'] ?? 'unknown',
       description: data['description'],
-      timestamp: DateTime.tryParse(data['timestamp'] ?? document.$createdAt) ?? DateTime.now(),
+      timestamp: DateTime.tryParse(data['timestamp'] ?? document.$createdAt ?? '') ?? DateTime.now(),
     );
   }
+
+  // --- START: ADDED METHOD ---
+  // Factory constructor để tạo từ một Map, hữu ích khi xử lý dữ liệu từ JSON/Cloud Function.
+  factory AppwriteOrderStatusHistory.fromMap(Map<String, dynamic> data) {
+    return AppwriteOrderStatusHistory(
+      id: data['\$id'] ?? '',
+      orderId: data['orderId'] ?? '',
+      status: data['status'] ?? 'unknown',
+      description: data['description'],
+      timestamp: DateTime.tryParse(data['timestamp'] ?? data['\$createdAt'] ?? '') ?? DateTime.now(),
+    );
+  }
+  // --- END: ADDED METHOD ---
 
   String get displayStatus {
     // Chuyển đổi mã trạng thái sang dạng thân thiện với người dùng
     switch (status.toLowerCase()) {
       case 'pending_confirmation':
-        return 'Chờ xác nhận';
+        return 'Pending';
       case 'confirmed':
-        return 'Đã xác nhận';
+        return 'Confirmed';
       case 'processing':
-        return 'Đang xử lý';
+        return 'Processing';
       case 'shipped':
-        return 'Đang vận chuyển';
+        return 'Shipped';
       case 'delivered':
-        return 'Đã giao hàng';
+        return 'Delivered';
       case 'cancelled':
-        return 'Đã hủy';
+        return 'Cancelled';
       case 'pending_payment':
-        return 'Chờ thanh toán';
+        return 'Pending Payment';
+      case 'returned':
+        return 'Returned';
+      case 'return_pending':
+        return 'Return Pending';
+      case 'return_approved':
+        return 'Return Approved';
+      case 'return_rejected':
+        return 'Return Rejected';
+      case 'return_completed':
+        return 'Return Completed';
       default:
         return status;
     }

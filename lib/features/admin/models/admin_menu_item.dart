@@ -1,38 +1,53 @@
 // final_project/lib/features/admin/models/admin_menu_item.dart
 import 'package:flutter/material.dart';
+// Đảm bảo import đúng 2 file nội dung dashboard
+import 'package:final_project/features/admin/screens/dashboards/simple_dashboard_content.dart';
+import 'package:final_project/features/admin/screens/dashboards/advanced_dashboard_content.dart';
+import 'package:final_project/features/admin/screens/tours/tour_management_screen.dart';
+import 'package:final_project/features/admin/screens/bookings/booking_management_screen.dart';
+import 'package:final_project/features/admin/screens/user_management_screen.dart';
+import 'package:final_project/features/admin/screens/coupons/coupon_list_screen.dart';
+import 'package:final_project/features/admin/screens/support/admin_support_screen.dart';
+import 'package:final_project/features/admin/screens/admin_profile_screen.dart';
+
+class AdminRoutes {
+  static const String simpleDashboard = '/admin/dashboard/simple';
+  static const String advancedDashboard = '/admin/dashboard/advanced';
+  static const String tours = '/admin/tours';
+  static const String bookings = '/admin/bookings';
+  static const String users = '/admin/users';
+  static const String coupons = '/admin/coupons';
+  static const String support = '/admin/support';
+  static const String profile = AdminProfileScreen.routeName;
+}
 
 class AdminMenuItem {
   final String title;
   final IconData icon;
-  final String routeName; // Route name để điều hướng trong AdminLayoutScreen
+  final String routeName;
+  final Widget Function(BuildContext) builder;
 
-  AdminMenuItem({
+  const AdminMenuItem({
     required this.title,
     required this.icon,
     required this.routeName,
+    required this.builder,
   });
 }
 
-// Định nghĩa các route name dưới dạng hằng số để dễ quản lý
-class AdminRoutes {
-  static const String simpleDashboard = '/admin/dashboard/simple';
-  static const String advancedDashboard = '/admin/dashboard/advanced';
-  static const String products = '/admin/products'; // Route cho quản lý sản phẩm
-  static const String categories = '/admin/categories';
-  static const String orders = '/admin/orders';
-  static const String users = '/admin/users';
-  static const String coupons = '/admin/coupons';
-  static const String support = '/admin/support';
-  static const String profile = '/admin/profile';
-}
-
 final List<AdminMenuItem> adminMenuItems = [
-  AdminMenuItem(title: 'Tổng quan', icon: Icons.dashboard_outlined, routeName: AdminRoutes.simpleDashboard),
-  AdminMenuItem(title: 'Phân tích nâng cao', icon: Icons.insights_outlined, routeName: AdminRoutes.advancedDashboard),
-  AdminMenuItem(title: 'Sản phẩm', icon: Icons.inventory_2_outlined, routeName: AdminRoutes.products), // ĐÃ THÊM
-  AdminMenuItem(title: 'Đơn hàng', icon: Icons.receipt_long_outlined, routeName: AdminRoutes.orders),
-  AdminMenuItem(title: 'Người dùng', icon: Icons.people_alt_outlined, routeName: AdminRoutes.users),
-  AdminMenuItem(title: 'Mã giảm giá', icon: Icons.local_offer_outlined, routeName: AdminRoutes.coupons),
-  AdminMenuItem(title: 'Hỗ trợ KH', icon: Icons.support_agent_outlined, routeName: AdminRoutes.support),
-  AdminMenuItem(title: 'Hồ sơ Admin', icon: Icons.account_circle_outlined, routeName: AdminRoutes.profile),
+  // 1. SIMPLE DASHBOARD
+  AdminMenuItem(title: 'Simple Dashboard', icon: Icons.dashboard_outlined, routeName: AdminRoutes.simpleDashboard, builder: (context) => const SimpleDashboardContent()),
+  // 2. ADVANCED ANALYTICS
+  AdminMenuItem(title: 'Advanced Analytics', icon: Icons.analytics_outlined, routeName: AdminRoutes.advancedDashboard, builder: (context) => const AdvancedDashboardContent()),
+
+  AdminMenuItem(title: 'Tour Management', icon: Icons.explore_outlined, routeName: AdminRoutes.tours, builder: (context) => const TourManagementScreen()),
+  AdminMenuItem(title: 'Booking Management', icon: Icons.receipt_long_outlined, routeName: AdminRoutes.bookings, builder: (context) => const BookingManagementScreen()),
+
+  AdminMenuItem(title: 'User Management', icon: Icons.people_outline, routeName: AdminRoutes.users, builder: (context) => const UserManagementScreen()),
+  AdminMenuItem(title: 'Coupon Management', icon: Icons.percent_outlined, routeName: AdminRoutes.coupons, builder: (context) => const CouponListScreen()),
+  AdminMenuItem(title: 'Support Chat', icon: Icons.support_agent_outlined, routeName: AdminRoutes.support, builder: (context) => const AdminSupportScreen()),
 ];
+
+// Profile menu item (thường được sử dụng riêng)
+final AdminMenuItem adminProfileMenuItem = AdminMenuItem(title: 'My Profile', icon: Icons.person_outlined, routeName: AdminRoutes.profile, builder: (context) => const AdminProfileScreen());

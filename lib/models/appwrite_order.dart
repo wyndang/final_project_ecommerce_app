@@ -2,6 +2,8 @@
 import 'package:appwrite/models.dart' as aw_models;
 import 'package:final_project/models/appwrite_order_item.dart';
 
+import 'package:final_project/models/appwrite_booking.dart';
+
 class AppwriteOrder {
   final String id;
   final String? userId;
@@ -25,10 +27,22 @@ class AppwriteOrder {
   final String paymentStatus;
   String orderStatus;
   final String? notes;
-  final bool loyaltyPointsAwarded; // << THÊM TRƯỜNG NÀY
+  final bool loyaltyPointsAwarded;
   final DateTime createdAt;
   final DateTime updatedAt;
   List<AppwriteOrderItem> items;
+  final String? cancellationReason;
+  final String? returnRequestStatus;
+  final String? returnRequestReason;
+  final String? returnRequestDecisionNotes;
+
+  // START: Tour/Booking specific fields (ADDED)
+  final String? tourId;
+  final String? tourName;
+  final double? price; // Unit Ticket Price (Matches AppwriteBooking.price)
+  final int? numberOfPeople;
+  final String? bookingDate;
+  // END: Tour/Booking specific fields
 
   AppwriteOrder({
     required this.id,
@@ -53,10 +67,20 @@ class AppwriteOrder {
     required this.paymentStatus,
     required this.orderStatus,
     this.notes,
-    this.loyaltyPointsAwarded = false, // << Giá trị mặc định
+    this.loyaltyPointsAwarded = false,
     required this.createdAt,
     required this.updatedAt,
     this.items = const [],
+    this.cancellationReason,
+    this.returnRequestStatus,
+    this.returnRequestReason,
+    this.returnRequestDecisionNotes,
+    // ADDED: Tour/Booking fields in constructor
+    this.tourId,
+    this.tourName,
+    this.price,
+    this.numberOfPeople,
+    this.bookingDate,
   });
 
   factory AppwriteOrder.fromAppwrite(aw_models.Document document, {List<AppwriteOrderItem> orderItems = const []}) {
@@ -85,13 +109,24 @@ class AppwriteOrder {
       paymentStatus: data['paymentStatus'] ?? 'pending',
       orderStatus: data['orderStatus'] ?? 'pending',
       notes: data['notes'],
-      loyaltyPointsAwarded: data['loyaltyPointsAwarded'] ?? false, // << LẤY DỮ LIỆU
+      loyaltyPointsAwarded: data['loyaltyPointsAwarded'] ?? false,
       createdAt: DateTime.tryParse(document.$createdAt ?? '') ?? DateTime.now(),
       updatedAt: DateTime.tryParse(document.$updatedAt ?? '') ?? DateTime.now(),
       items: orderItems,
+      cancellationReason: data['cancellationReason'],
+      returnRequestStatus: data['returnRequestStatus'],
+      returnRequestReason: data['returnRequestReason'],
+      returnRequestDecisionNotes: data['returnRequestDecisionNotes'],
+      // ADDED: Tour/Booking field mappings
+      tourId: data['tourId'],
+      tourName: data['tourName'],
+      price: (data['price'] as num?)?.toDouble(),
+      numberOfPeople: (data['numberOfPeople'] as num?)?.toInt(),
+      bookingDate: data['bookingDate'],
     );
   }
 
+  // --- START: ADDED MISSING METHOD ---
   factory AppwriteOrder.fromMap({
     required String id,
     required DateTime createdAt,
@@ -123,10 +158,20 @@ class AppwriteOrder {
       paymentStatus: orderDataMap['paymentStatus'] ?? 'pending',
       orderStatus: orderDataMap['orderStatus'] ?? 'pending',
       notes: orderDataMap['notes'],
-      loyaltyPointsAwarded: orderDataMap['loyaltyPointsAwarded'] ?? false, // << LẤY DỮ LIỆU
+      loyaltyPointsAwarded: orderDataMap['loyaltyPointsAwarded'] ?? false,
       createdAt: createdAt,
       updatedAt: updatedAt,
       items: orderItems,
+      cancellationReason: orderDataMap['cancellationReason'],
+      returnRequestStatus: orderDataMap['returnRequestStatus'],
+      returnRequestReason: orderDataMap['returnRequestReason'],
+      returnRequestDecisionNotes: orderDataMap['returnRequestDecisionNotes'],
+      // ADDED: Tour/Booking field mappings
+      tourId: orderDataMap['tourId'],
+      tourName: orderDataMap['tourName'],
+      price: (orderDataMap['price'] as num?)?.toDouble(),
+      numberOfPeople: (orderDataMap['numberOfPeople'] as num?)?.toInt(),
+      bookingDate: orderDataMap['bookingDate'],
     );
   }
 
@@ -150,9 +195,49 @@ class AppwriteOrder {
       'paymentStatus': paymentStatus,
       'orderStatus': orderStatus,
       'notes': notes,
-      'loyaltyPointsAwarded': loyaltyPointsAwarded, // << THÊM VÀO
+      'loyaltyPointsAwarded': loyaltyPointsAwarded,
       'createdAt': createdAt.toIso8601String(),
       'items': items.map((item) => item.toJson()).toList(),
     };
   }
+  factory AppwriteOrder.fromAppwriteBooking(AppwriteBooking booking) {
+    return AppwriteOrder(
+      id: booking.id,
+      userId: booking.userId,
+      customerEmail: '',
+      recipientName: '',
+      phone: '',
+      streetAddress: '',
+      ward: '',
+      district: '',
+      city: '',
+      shippingAddressFull: 'Booking Detail',
+      itemsTotalAmount: booking.totalAmount,
+      shippingFee: 0.0,
+      taxAmount: 0.0,
+      discountAmount: 0.0,
+      loyaltyPointsUsed: 0,
+      loyaltyDiscountAmount: 0.0,
+      finalTotalAmount: booking.totalAmount,
+      paymentMethod: 'N/A',
+      paymentStatus: 'pending',
+      orderStatus: booking.status,
+      notes: null,
+      loyaltyPointsAwarded: false,
+      createdAt: booking.createdAt,
+      updatedAt: DateTime.now(),
+      items: const [],
+      cancellationReason: null,
+      returnRequestStatus: null,
+      returnRequestReason: null,
+      returnRequestDecisionNotes: null,
+      // Map các trường Booking
+      tourId: booking.tourId,
+      tourName: booking.tourName,
+      price: booking.price,
+      numberOfPeople: booking.numberOfPeople,
+      bookingDate: booking.bookingDate,
+    );
+  }
+// --- END: ADDED MISSING METHOD ---
 }

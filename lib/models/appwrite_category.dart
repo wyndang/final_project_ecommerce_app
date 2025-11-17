@@ -8,57 +8,58 @@ IconData getIconFromString(String? identifier) {
   String lowerIdentifier = identifier?.toLowerCase() ?? '';
 
   switch (lowerIdentifier) {
-  // Các Material Icons chuẩn (ví dụ)
-    case 'laptop_chromebook_outlined':
-      return Icons.laptop_chromebook_outlined;
-    case 'desktop_windows_outlined':
-      return Icons.desktop_windows_outlined;
-    case 'memory_outlined':
-      return Icons.memory_outlined;
-    case 'developer_board_outlined':
-      return Icons.developer_board_outlined;
-    case 'sd_storage_outlined':
-      return Icons.sd_storage_outlined;
-    case 'storage_outlined':
-      return Icons.storage_outlined;
-    case 'phone_iphone_outlined':
-      return Icons.phone_iphone_outlined;
-    case 'watch_outlined':
-      return Icons.watch_outlined;
-    case 'headphones_outlined':
-      return Icons.headphones_outlined;
-    case 'mouse_outlined':
-      return Icons.mouse_outlined;
-    case 'keyboard_outlined':
-      return Icons.keyboard_outlined;
-    case 'router_outlined':
-      return Icons.router_outlined;
-    case 'cable_outlined':
-      return Icons.cable_outlined;
-    case 'build_circle_outlined':
-      return Icons.build_circle_outlined;
-    case 'apps_outlined': // Có thể dùng cho "Phụ kiện" hoặc một icon chung
-      return Icons.apps_outlined;
-    case 'grid_view_rounded': // Giống với apps_outlined nhưng có bo góc
-      return Icons.grid_view_rounded;
-    case 'category_outlined': // Icon category với viền
+  // --- START: CÁC ICON DÀNH CHO TOUR DU LỊCH (TOURISM ICONS) ---
+
+  // 1. Dùng tên Material Icon đầy đủ
+    case 'beach_access_outlined':
+      return Icons.beach_access_outlined; // Biển & Đảo
+    case 'explore_outlined':
+      return Icons.explore_outlined; // Khám Phá/Adventure
+    case 'flight_outlined':
+      return Icons.flight_outlined; // Quốc tế/Máy bay
+    case 'museum_outlined':
+      return Icons.museum_outlined; // Văn hóa/Lịch sử
+    case 'spa_outlined':
+      return Icons.spa_outlined; // Sinh thái/Thiên nhiên
+    case 'wb_sunny_outlined':
+      return Icons.wb_sunny_outlined; // Tour trong ngày/Mùa hè
+    case 'hiking_outlined':
+      return Icons.hiking_outlined; // Núi rừng/Trekking
+    case 'redeem_outlined':
+      return Icons.redeem_outlined; // Lễ hội/Ưu đãi
+
+  // 2. Dùng từ khóa ngắn (giúp bạn dễ dàng lưu trong Appwrite hơn)
+    case 'beach':
+    case 'island': // Đã khắc phục vấn đề "island" của bạn
+      return Icons.beach_access_outlined;
+    case 'adventure':
+    case 'explore':
+      return Icons.explore_outlined;
+    case 'international':
+    case 'flight':
+      return Icons.flight_outlined;
+    case 'culture':
+    case 'history':
+      return Icons.museum_outlined;
+    case 'nature':
+    case 'eco':
+      return Icons.spa_outlined;
+    case 'mountain':
+    case 'trekking':
+      return Icons.hiking_outlined;
+    case 'holiday':
+      return Icons.redeem_outlined;
+
+  // Các icon chung khác
+    case 'category_outlined':
       return Icons.category_outlined;
+    case 'apps_outlined':
+      return Icons.apps_outlined;
+    case 'grid_view_rounded':
+      return Icons.grid_view_rounded;
 
 
-  // Map các giá trị bạn có thể đang lưu trong DB (dựa trên hình ảnh)
-  // Quan trọng: Đảm bảo các chuỗi này khớp với những gì bạn lưu trong 'iconIdentifier' trên Appwrite
-    case 'accessories': // Nếu bạn lưu "accessories" cho Phụ kiện
-      return Icons.widgets_outlined; // Hoặc Icons.apps_outlined hoặc Icons.category như mặc định
-    case 'laptop': // Nếu bạn lưu "laptop"
-      return Icons.laptop_chromebook_outlined;
-    case 'monitors': // Nếu bạn lưu "monitors"
-      return Icons.desktop_windows_outlined;
-    case 'phone': // Nếu bạn lưu "phone"
-      return Icons.phone_iphone_outlined;
-    case 'smartwatch': // Nếu bạn lưu "smartwatch"
-      return Icons.watch_outlined;
-  // case 'storage': // Đã có 'storage_outlined' ở trên, nếu bạn lưu 'storage' thì thêm case này
-  //   return Icons.storage_outlined;
+  // --- END: CÁC ICON DÀNH CHO TOUR DU LỊCH (TOURISM ICONS) ---
 
   // Icon mặc định nếu không có case nào khớp
     default:
@@ -74,7 +75,7 @@ class AppwriteCategory {
   final String id; // Appwrite document $id
   final String categoryId; // ID tùy chỉnh của bạn (từ attribute 'categoryId')
   final String name;
-  final String? iconIdentifier; // String để lưu tên icon (ví dụ: "laptop_chromebook_outlined")
+  final String? iconIdentifier; // String để lưu tên icon (ví dụ: "beach_access_outlined")
   final IconData iconData;     // IconData được map từ iconIdentifier
 
   AppwriteCategory({
@@ -89,7 +90,7 @@ class AppwriteCategory {
     // Gán giá trị mặc định hoặc xử lý null cẩn thận hơn
     String docId = document.$id;
     String catId = data['categoryId'] ?? docId; // Nếu categoryId null, dùng tạm docId
-    String catName = data['name'] ?? 'Chưa có tên';
+    String catName = data['name'] ?? 'Unknown';
     String? iconId = data['iconIdentifier'];
 
     return AppwriteCategory(

@@ -6,16 +6,13 @@ import 'package:final_project/models/appwrite_coupon.dart';
 import 'create_edit_coupon_screen.dart';
 import 'coupon_detail_screen.dart';
 import 'dart:ui'; // For ImageFilter
-import 'package:intl/intl.dart'; // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<< ADD THIS IMPORT
+import 'package:intl/intl.dart';
 
-// Assuming you have this constant defined, e.g., in a utils/constants.dart or define it here
 const double kAdminContentMaxWidth = 900.0;
-// const double kAdminPopupFormMaxWidthPercentage = 0.85; // Not strictly needed here, form has its own max width
-// const double kAdminPopupFormMaxHeightPercentage = 0.9; // Not strictly needed here
 
 class CouponListScreen extends StatefulWidget {
   const CouponListScreen({super.key});
-
+  static const String routeName = '/admin-coupon-list';
   @override
   State<CouponListScreen> createState() => _CouponListScreenState();
 }
@@ -60,12 +57,12 @@ class _CouponListScreenState extends State<CouponListScreen> {
             Icon(Icons.error_outline, color: theme.colorScheme.error, size: 40),
             const SizedBox(height: 8),
             Text(
-              couponProvider.errorLoadingCoupons ?? "Đã có lỗi xảy ra.",
+              couponProvider.errorLoadingCoupons ?? "An error occurred.",
               style: TextStyle(color: theme.colorScheme.error),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 10),
-            ElevatedButton(onPressed: _refreshCoupons, child: const Text("Thử lại"))
+            ElevatedButton(onPressed: _refreshCoupons, child: const Text("Retry"))
           ],
         ),
       ),
@@ -78,16 +75,16 @@ class _CouponListScreenState extends State<CouponListScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("Tổng số mã: ${couponProvider.coupons.length}", style: theme.textTheme.titleSmall),
+              Text("Total coupons: ${couponProvider.coupons.length}", style: theme.textTheme.titleSmall),
             ],
           ),
         ),
         if (couponProvider.isLoadingCoupons && couponProvider.coupons.isEmpty)
           const Expanded(child: Center(child: CircularProgressIndicator()))
         else if (couponProvider.errorLoadingCoupons != null && couponProvider.coupons.isEmpty)
-          Expanded(child: errorLoadingWidget) // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<< FIXED: Use the defined widget
+          Expanded(child: errorLoadingWidget)
         else if (couponProvider.coupons.isEmpty)
-            const Expanded(child: Center(child: Text("Chưa có mã giảm giá nào.")))
+            const Expanded(child: Center(child: Text("No coupons available yet.")))
           else
             Expanded(
               child: ListView.builder(
@@ -105,12 +102,12 @@ class _CouponListScreenState extends State<CouponListScreen> {
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Giá trị: ${coupon.valueFormatted}', style: theme.textTheme.bodyMedium),
-                          Text('Mô tả: ${coupon.description ?? "Không có mô tả"}', style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          Text('Đã dùng: ${coupon.timesUsed} / ${coupon.maxUses}', style: theme.textTheme.bodySmall),
-                          Text('Ngày tạo: ${coupon.createdAtFormatted}', style: theme.textTheme.bodySmall?.copyWith(fontSize: 10.5)),
-                          Text('Hiệu lực: ${coupon.isActive ? "Còn" : "Không"}', style: theme.textTheme.bodySmall?.copyWith(color: coupon.isActive ? Colors.green : Colors.red)),
-                          if(coupon.expiryDate != null) Text('Hết hạn: ${DateFormat('dd/MM/yyyy').format(coupon.expiryDate!)}', style: theme.textTheme.bodySmall?.copyWith(fontSize: 10.5)),
+                          Text('Value: ${coupon.valueFormatted}', style: theme.textTheme.bodyMedium),
+                          Text('Description: ${coupon.description ?? "No description"}', style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text('Used: ${coupon.timesUsed} / ${coupon.maxUses}', style: theme.textTheme.bodySmall),
+                          Text('Created: ${coupon.createdAtFormatted}', style: theme.textTheme.bodySmall?.copyWith(fontSize: 10.5)),
+                          Text('Active: ${coupon.isActive ? "Yes" : "No"}', style: theme.textTheme.bodySmall?.copyWith(color: coupon.isActive ? Colors.green : Colors.red)),
+                          if(coupon.expiryDate != null) Text('Expires: ${DateFormat('MM/dd/yyyy').format(coupon.expiryDate!)}', style: theme.textTheme.bodySmall?.copyWith(fontSize: 10.5)),
                         ],
                       ),
                       trailing: Icon(
@@ -132,7 +129,6 @@ class _CouponListScreenState extends State<CouponListScreen> {
     );
 
     return Scaffold(
-      // Assuming AppBar is handled by AdminLayoutScreen or a parent navigator
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kAdminContentMaxWidth),
@@ -171,7 +167,7 @@ class _CouponListScreenState extends State<CouponListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _toggleCreateCouponFormVisibility,
         icon: const Icon(Icons.add),
-        label: const Text('Tạo Mã Mới'),
+        label: const Text('Create Coupon'),
         backgroundColor: theme.colorScheme.primary,
         foregroundColor: theme.colorScheme.onPrimary,
       ),

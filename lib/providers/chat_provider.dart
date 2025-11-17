@@ -6,9 +6,14 @@ import 'package:final_project/providers/auth_provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:developer' as developer;
 import 'package:appwrite/appwrite.dart' as aw;
+import 'package:appwrite/models.dart' as aw_models; // For aw_models.Document
+import 'dart:convert';
 
-// Đảm bảo hằng số này được định nghĩa ở một nơi có thể truy cập, ví dụ AppwriteService hoặc main.dart
-// const String SPECIFIC_ADMIN_USER_ID = "YOUR_ACTUAL_ADMIN_USER_ID"; // Thay bằng ID admin của bạn
+// Import constants used in this file
+import 'package:final_project/main.dart' show SUPPORT_MESSAGES_COLLECTION_ID, APPWRITE_DATABASE_ID;
+
+
+const String SPECIFIC_ADMIN_USER_ID = "682600e02e725e694e8b"; // Make sure this is correct
 
 class ChatProvider with ChangeNotifier {
   final AppwriteService _appwriteService;
@@ -18,15 +23,10 @@ class ChatProvider with ChangeNotifier {
   bool _isLoadingMessages = false;
   String? _error;
 
-  // ID của cuộc trò chuyện hiện tại.
-  // Được tạo bằng cách ghép ID của user và admin, sắp xếp theo alphabet.
   String? _currentConversationId;
-
-  // Khi admin xem 1 cuộc chat cụ thể với user
-  String? _targetUserIdForAdminChat; // ID của user mà admin đang chat cùng
+  String? _targetUserIdForAdminChat;
   bool _isAdminViewingSpecificUserChat = false;
 
-  // Danh sách tóm tắt các cuộc hội thoại cho admin
   List<Map<String, dynamic>> _adminConversationsSummary = [];
   bool _isLoadingAdminConversations = false;
 
@@ -39,7 +39,6 @@ class ChatProvider with ChangeNotifier {
 
   List<Map<String, dynamic>> get adminConversationsSummary => _adminConversationsSummary;
   bool get isLoadingAdminConversations => _isLoadingAdminConversations;
-
 
   ChatProvider({required AppwriteService appwriteService, required AuthProvider authProvider})
       : _appwriteService = appwriteService,
@@ -58,7 +57,6 @@ class ChatProvider with ChangeNotifier {
     return ids.join('_');
   }
 
-  // Được gọi khi admin chọn một user để chat
   void setAdminViewingUserChat(String targetUserId) {
     if (!_authProvider.isAdmin || _authProvider.currentUser == null) return;
 
@@ -66,13 +64,12 @@ class ChatProvider with ChangeNotifier {
     _isAdminViewingSpecificUserChat = true;
     _currentConversationId = _generateConversationId(_authProvider.currentUser!.$id, targetUserId);
 
-    _messages = []; // Xóa tin nhắn cũ
+    _messages = [];
     notifyListeners();
     loadMessagesForCurrentConversation();
-    developer.log("Admin is viewing chat with user: $targetUserId. Conversation ID: $_currentConversationId", name: "ChatProvider");
+    developer.log("Admin is viewing chat with user: $targetUserId. Conversation ID: $_currentConversationId", name: "ChatProvider.AdminView");
   }
 
-  // Được gọi khi user thường mở chat hoặc admin quay lại danh sách chat
   void setUserChattingWithAdmin() {
     if (!_authProvider.isLoggedIn || _authProvider.currentUser == null) return;
 
@@ -80,16 +77,17 @@ class ChatProvider with ChangeNotifier {
     _isAdminViewingSpecificUserChat = false;
     _currentConversationId = _generateConversationId(_authProvider.currentUser!.$id, SPECIFIC_ADMIN_USER_ID);
 
-    if (!_authProvider.isAdmin) { // Nếu là user thường, load tin nhắn ngay
+    if (!_authProvider.isAdmin) {
       _messages = [];
-      loadMessagesForCurrentConversation(); // Sẽ notify sau khi load xong
-    } else { // Nếu là admin quay lại danh sách, chỉ reset, không load messages
+      loadMessagesForCurrentConversation();
+    } else {
+      // If admin is switching back to general view, clear messages,
+      // but don't load unless they select a conversation from summary.
       _messages = [];
       notifyListeners();
     }
-    developer.log("User/Admin set to chat. Conversation ID: $_currentConversationId. Is Admin Viewing Specific: $_isAdminViewingSpecificUserChat", name: "ChatProvider");
+    developer.log("User/Admin set to general chat. Conversation ID: $_currentConversationId. Is Admin Viewing Specific: $_isAdminViewingSpecificUserChat", name: "ChatProvider.GeneralView");
   }
-
 
   Future<void> loadMessagesForCurrentConversation() async {
     if (_currentConversationId == null) {
@@ -101,27 +99,52 @@ class ChatProvider with ChangeNotifier {
     }
     _isLoadingMessages = true;
     _error = null;
-    notifyListeners(); // Thông báo bắt đầu load
+    notifyListeners();
 
-    developer.log("Loading messages for conversation: $_currentConversationId", name: "ChatProvider");
+    developer.log("Loading messages for conversation: $_currentConversationId via CF", name: "ChatProvider.LoadMessages");
 
     try {
-      final messageDocs = await _appwriteService.getSupportMessages(_currentConversationId!);
-      _messages = messageDocs.map((doc) => AppwriteSupportMessage.fromAppwrite(doc)).toList();
-      // Sắp xếp lại lần nữa để chắc chắn
-      _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      developer.log("Loaded ${_messages.length} messages for conversation: $_currentConversationId", name: "ChatProvider");
+      final execution = await _appwriteService.callCloudFunction(
+          AppwriteService.YOUR_CONSOLIDATED_FUNCTION_ID, // Use the constant from AppwriteService
+          'chat_getMessages',
+          {'conversationId': _currentConversationId!, 'limit': 100, 'offset': 0}
+      );
 
-      // Nếu admin đang xem chat cụ thể, đánh dấu đã đọc
-      if (_authProvider.isAdmin && _isAdminViewingSpecificUserChat) {
-        await _appwriteService.markConversationAsReadByAdmin(_currentConversationId!);
-        // Sau khi đánh dấu đã đọc, cập nhật lại summary để icon unread biến mất
-        await loadAdminConversationsSummary(refresh: true);
+      // Check execution status first
+      if (execution.status == 'failed') {
+        throw Exception('Cloud function execution failed: ${execution.errors.isNotEmpty ? execution.errors : execution.responseBody}');
       }
 
+      final responseBody = jsonDecode(execution.responseBody);
+
+      if (responseBody['success'] == true && responseBody['data'] != null && responseBody['data']['messages'] != null) {
+        final messageDocsData = List<Map<String, dynamic>>.from(responseBody['data']['messages']);
+        _messages = messageDocsData.map((data) {
+          // Recreate Document object from Map
+          final doc = aw_models.Document( // Use aw_models.Document
+            $id: data['\$id'] ?? 'temp_id_${DateTime.now().millisecondsSinceEpoch}',
+            $collectionId: data['\$collectionId'] ?? SUPPORT_MESSAGES_COLLECTION_ID,
+            $databaseId: data['\$databaseId'] ?? APPWRITE_DATABASE_ID,
+            $createdAt: data['\$createdAt'] ?? (data['timestamp'] ?? DateTime.now().toIso8601String()),
+            $updatedAt: data['\$updatedAt'] ?? (data['timestamp'] ?? DateTime.now().toIso8601String()),
+            $permissions: List<String>.from(data['\$permissions'] ?? []),
+            data: data,
+          );
+          return AppwriteSupportMessage.fromAppwrite(doc);
+        }).toList();
+        _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+        developer.log("Loaded ${_messages.length} messages for conversation: $_currentConversationId via CF", name: "ChatProvider.LoadMessages");
+
+        if (_authProvider.isAdmin && _isAdminViewingSpecificUserChat) {
+          await _appwriteService.markConversationAsReadByAdmin(_currentConversationId!);
+          await loadAdminConversationsSummary(refresh: true);
+        }
+      } else {
+        throw Exception(responseBody['error'] ?? 'Failed to load messages from CF (data structure error)');
+      }
     } catch (e) {
-      _error = "Lỗi tải tin nhắn: ${_getErrorMessage(e)}";
-      developer.log(_error!, name: "ChatProvider.loadMessages");
+      _error = "Lỗi tải tin nhắn (CF): ${_getErrorMessage(e)}";
+      developer.log(_error!, name: "ChatProvider.loadMessages.Error");
     }
     _isLoadingMessages = false;
     notifyListeners();
@@ -134,107 +157,90 @@ class ChatProvider with ChangeNotifier {
       return false;
     }
 
-    // Xác định conversationId nếu chưa có (ví dụ: lần đầu gửi tin)
-    if (_currentConversationId == null) {
-      if (_authProvider.isAdmin && _isAdminViewingSpecificUserChat && _targetUserIdForAdminChat != null) {
-        _currentConversationId = _generateConversationId(_authProvider.currentUser!.$id, _targetUserIdForAdminChat!);
-      } else if (!_authProvider.isAdmin) {
-        _currentConversationId = _generateConversationId(_authProvider.currentUser!.$id, SPECIFIC_ADMIN_USER_ID);
-      } else {
-        _error = "Không xác định được cuộc hội thoại để gửi tin nhắn.";
-        notifyListeners();
-        developer.log("sendMessage: Cannot determine conversation ID. Admin: ${_authProvider.isAdmin}, ViewingSpecific: $_isAdminViewingSpecificUserChat, Target: $_targetUserIdForAdminChat", name: "ChatProvider.Error");
-        return false;
+    if (_authProvider.isAdmin && !_isAdminViewingSpecificUserChat) {
+      _error = "Vui lòng chọn một cuộc trò chuyện cụ thể để gửi tin nhắn.";
+      notifyListeners();
+      developer.log("sendMessage: Admin attempted to send message without specific target.", name: "ChatProvider.Error.NoTarget");
+      return false;
+    }
+
+    String currentSenderId = _authProvider.currentUser!.$id;
+    String currentReceiverId;
+    String? effectiveConversationId = _currentConversationId;
+
+    if (_authProvider.isAdmin && _isAdminViewingSpecificUserChat && _targetUserIdForAdminChat != null) {
+      currentReceiverId = _targetUserIdForAdminChat!;
+      if (effectiveConversationId == null) {
+        effectiveConversationId = _generateConversationId(currentSenderId, currentReceiverId);
       }
+    } else if (!_authProvider.isAdmin) {
+      currentReceiverId = SPECIFIC_ADMIN_USER_ID; // From AppwriteService or constants
+      if (effectiveConversationId == null) {
+        effectiveConversationId = _generateConversationId(currentSenderId, currentReceiverId);
+      }
+    } else {
+      _error = "Không xác định được người nhận hoặc cuộc hội thoại.";
+      notifyListeners();
+      developer.log("sendMessage: Critical error - Cannot determine receiver/conversation.", name: "ChatProvider.Error.Critical");
+      return false;
     }
 
     if ((textContent == null || textContent.trim().isEmpty) && imageFile == null) {
       _error = "Nội dung tin nhắn hoặc hình ảnh không được để trống.";
-      // Không notify vì có thể làm UI nhảy khi gõ nhanh
+      notifyListeners(); // Notify to show error if needed
       return false;
     }
 
-    _error = null; // Xóa lỗi cũ
+    _error = null;
     String messageType = (imageFile != null) ? 'image' : 'text';
     String? uploadedImageFileId;
-
-    String currentSenderId = _authProvider.currentUser!.$id;
-    String currentReceiverId;
     String? currentSenderName = _authProvider.currentUser!.name.isNotEmpty
         ? _authProvider.currentUser!.name
-        : "User"; // Fallback name
-
-
-    if (_authProvider.isAdmin && _isAdminViewingSpecificUserChat && _targetUserIdForAdminChat != null) {
-      currentReceiverId = _targetUserIdForAdminChat!;
-    } else if (!_authProvider.isAdmin) {
-      currentReceiverId = SPECIFIC_ADMIN_USER_ID;
-    } else {
-      _error = "Không xác định được người nhận.";
-      notifyListeners();
-      developer.log("sendMessage: Cannot determine receiver. Admin: ${_authProvider.isAdmin}, ViewingSpecific: $_isAdminViewingSpecificUserChat, Target: $_targetUserIdForAdminChat", name: "ChatProvider.Error");
-      return false;
-    }
-
-    // Hiển thị tin nhắn tạm thời (optimistic update) - Cân nhắc
-    // AppwriteSupportMessage tempMessage = AppwriteSupportMessage(
-    //   id: 'temp_${DateTime.now().millisecondsSinceEpoch}',
-    //   conversationId: _currentConversationId!,
-    //   senderId: currentSenderId,
-    //   receiverId: currentReceiverId,
-    //   senderName: currentSenderName,
-    //   isSentByAdmin: _authProvider.isAdmin,
-    //   messageText: messageType == 'text' ? textContent : null,
-    //   imageUrl: messageType == 'image' ? 'temp_uploading_path_or_placeholder' : null,
-    //   timestamp: DateTime.now(),
-    //   isReadByAdmin: false,
-    //   isReadByUser: false,
-    //   messageType: messageType,
-    // );
-    // _messages.add(tempMessage);
-    // notifyListeners();
+        : "User";
 
     try {
       if (imageFile != null) {
         final uploadedFile = await _appwriteService.uploadChatImage(imageFile);
         uploadedImageFileId = uploadedFile.$id;
-        messageType = 'image'; // Đảm bảo type là image nếu có file
-        developer.log("Image uploaded for chat: $uploadedImageFileId", name: "ChatProvider");
+        developer.log("Image uploaded for chat: $uploadedImageFileId", name: "ChatProvider.SendImage");
       }
 
-      final newMessageDoc = await _appwriteService.createSupportMessage(
-        senderId: currentSenderId,
-        receiverId: currentReceiverId,
-        conversationId: _currentConversationId!,
-        messageContent: (messageType == 'text' && textContent != null) ? textContent.trim() : null,
-        imageFileId: uploadedImageFileId, // Đây là File ID
-        messageType: messageType,
-        senderName: currentSenderName,
-      );
+      final Map<String, dynamic> payload = {
+        'senderId': currentSenderId,
+        'receiverId': currentReceiverId,
+        'conversationId': effectiveConversationId!,
+        'messageContent': (messageType == 'text' && textContent != null) ? textContent.trim() : null,
+        'imageFileId': uploadedImageFileId,
+        'messageType': messageType,
+        'senderName': currentSenderName,
+      };
 
-      if (newMessageDoc != null) {
-        // Xóa tin nhắn tạm nếu có
-        // _messages.removeWhere((msg) => msg.id.startsWith('temp_'));
-        // final newMessage = AppwriteSupportMessage.fromAppwrite(newMessageDoc);
-        // _messages.add(newMessage);
-        // _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-        await loadMessagesForCurrentConversation(); // Load lại toàn bộ để đảm bảo đồng bộ và đúng thứ tự
-        developer.log("Message sent successfully. Doc ID: ${newMessageDoc.$id}", name: "ChatProvider");
+      final execution = await _appwriteService.callCloudFunction(
+          AppwriteService.YOUR_CONSOLIDATED_FUNCTION_ID, // Use the constant
+          'chat_sendMessage',
+          payload);
+
+      // Check execution status
+      if (execution.status == 'failed') {
+        throw Exception('Cloud function execution failed: ${execution.errors.isNotEmpty ? execution.errors : execution.responseBody}');
+      }
+      final responseBody = jsonDecode(execution.responseBody);
+
+      if (responseBody['success'] == true) { // Assuming CF returns 'success'
+        await loadMessagesForCurrentConversation(); // Reload messages after sending
+        developer.log("Message sent successfully via CF. Doc ID might be in responseBody['data']['messageId'] or similar", name: "ChatProvider.SendMessage.Success");
+        if (_authProvider.isAdmin) {
+          await loadAdminConversationsSummary(refresh: true);
+        }
+        notifyListeners();
+        return true;
       } else {
-        developer.log("Failed to send message, newMessageDoc is null.", name: "ChatProvider.Warning");
-        // _messages.removeWhere((msg) => msg.id.startsWith('temp_')); // Xóa temp message nếu gửi thất bại
-        _error = "Không thể gửi tin nhắn (server error).";
+        _error = "Không thể gửi tin nhắn (CF error): ${responseBody['error'] ?? 'Lỗi không xác định'}";
+        developer.log(_error!, name: "ChatProvider.SendMessage.Warning");
+        notifyListeners();
+        return false;
       }
-
-      // Nếu admin gửi, cập nhật lại danh sách summary
-      if(_authProvider.isAdmin){
-        await loadAdminConversationsSummary(refresh: true);
-      }
-      notifyListeners();
-      return newMessageDoc != null;
-
     } catch (e) {
-      // _messages.removeWhere((msg) => msg.id.startsWith('temp_'));
       _error = "Lỗi gửi tin nhắn: ${_getErrorMessage(e)}";
       developer.log(_error!, name: "ChatProvider.sendMessage.Catch");
       notifyListeners();
@@ -243,7 +249,7 @@ class ChatProvider with ChangeNotifier {
   }
 
   Future<void> loadAdminConversationsSummary({bool refresh = false}) async {
-    if (!_authProvider.isAdmin) return; // Chỉ admin mới gọi hàm này
+    if (!_authProvider.isAdmin) return;
     if (_isLoadingAdminConversations && !refresh) return;
 
     _isLoadingAdminConversations = true;
@@ -252,20 +258,26 @@ class ChatProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      _adminConversationsSummary = await _appwriteService.getAdminSupportConversationsSummary();
-      // Sắp xếp lại ở đây nếu cần (ví dụ theo tin nhắn cuối)
-      _adminConversationsSummary.sort((a, b) {
-        final tsA = DateTime.tryParse(a['lastMessageTimestamp'] ?? '');
-        final tsB = DateTime.tryParse(b['lastMessageTimestamp'] ?? '');
-        if (tsA == null && tsB == null) return 0;
-        if (tsA == null) return 1; // nulls last
-        if (tsB == null) return -1;
-        return tsB.compareTo(tsA); // Mới nhất lên đầu
-      });
-      developer.log("Loaded ${_adminConversationsSummary.length} conversation summaries for admin.", name: "ChatProvider");
+      final execution = await _appwriteService.callCloudFunction(
+          AppwriteService.YOUR_CONSOLIDATED_FUNCTION_ID, // Use the constant
+          'chat_getAdminConversationsList',
+          {} // Empty payload for this action
+      );
+
+      if (execution.status == 'failed') {
+        throw Exception('Cloud function execution failed: ${execution.errors.isNotEmpty ? execution.errors : execution.responseBody}');
+      }
+      final responseBody = jsonDecode(execution.responseBody);
+
+      if (responseBody['success'] == true && responseBody['data'] != null && responseBody['data']['conversations'] != null) {
+        _adminConversationsSummary = List<Map<String, dynamic>>.from(responseBody['data']['conversations']);
+        developer.log("Loaded ${_adminConversationsSummary.length} conversation summaries for admin via CF.", name: "ChatProvider.LoadAdminSummary");
+      } else {
+        throw Exception(responseBody['error'] ?? 'Failed to load admin conversations from CF (data structure error)');
+      }
     } catch (e) {
-      _error = "Lỗi tải danh sách hội thoại: ${_getErrorMessage(e)}";
-      developer.log(_error!, name: "ChatProvider.loadAdminConversations");
+      _error = "Lỗi tải danh sách hội thoại (CF): ${_getErrorMessage(e)}";
+      developer.log(_error!, name: "ChatProvider.loadAdminConversations.Error");
     }
     _isLoadingAdminConversations = false;
     notifyListeners();

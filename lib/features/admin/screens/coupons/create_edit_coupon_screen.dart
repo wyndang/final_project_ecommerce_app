@@ -6,8 +6,7 @@ import 'package:flutter/services.dart';
 import 'dart:math';
 import 'package:intl/intl.dart';
 
-// Định nghĩa chiều rộng tối đa cho form này khi hiển thị dạng popup
-const double kAdminCouponFormMaxWidth = 500.0; // Bạn có thể điều chỉnh
+const double kAdminCouponFormMaxWidth = 500.0;
 
 class CreateCouponForm extends StatefulWidget {
   final VoidCallback onCouponCreated;
@@ -39,22 +38,20 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
   bool _isLoading = false;
   bool _isActive = true;
 
-  final List<double> _fixedDiscountOptions = [10000, 20000, 50000, 100000];
+  @override
+  void initState() {
+    super.initState();
+    _codeController.text = _generateRandomCode();
+    _usageLimitTotalController.text = "100"; // Default max uses
+    _couponType = 'fixed_amount';
+    _valueController.text = "10"; // Default fixed amount
+  }
 
   String _generateRandomCode() {
     const String chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     Random rnd = Random();
     return String.fromCharCodes(Iterable.generate(
         5, (_) => chars.codeUnitAt(rnd.nextInt(chars.length))));
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _codeController.text = _generateRandomCode();
-    _usageLimitTotalController.text = "10"; // Default as per original request (max 10 uses)
-    _couponType = 'fixed_amount';
-    _valueController.text = "10000"; // Default fixed amount
   }
 
   @override
@@ -75,7 +72,7 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
       initialDate: (isStartDate ? _startDate : _expiryDate) ?? DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: DateTime(2101),
-      locale: const Locale('vi', 'VN'),
+      locale: const Locale('en', 'US'),
     );
     if (picked != null) {
       setState(() {
@@ -99,14 +96,14 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
     double? parsedValue = double.tryParse(_valueController.text.trim());
     if (parsedValue == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Giá trị giảm không hợp lệ.'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('Invalid discount value.'), backgroundColor: Colors.red),
       );
       setState(() { _isLoading = false; });
       return;
     }
     if (_couponType == 'percentage' && (parsedValue <= 0 || parsedValue > 100)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Giá trị phần trăm phải từ 1 đến 100.'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('Percentage value must be between 1 and 100.'), backgroundColor: Colors.red),
       );
       setState(() { _isLoading = false; });
       return;
@@ -131,7 +128,7 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
           : null,
       'currentUsageTotal': 0,
       'isActive': _isActive,
-      'appliedToOrders': [], // Sẽ được quản lý khi coupon được áp dụng
+      'appliedToOrders': [],
     };
     couponData.removeWhere((key, value) => value == null);
 
@@ -141,7 +138,7 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
       setState(() { _isLoading = false; });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(success ? 'Tạo mã giảm giá thành công!' : 'Lỗi: ${couponProvider.errorLoadingCoupons ?? "Không thể tạo mã"}'),
+          content: Text(success ? 'Coupon created successfully!' : 'Error: ${couponProvider.errorLoadingCoupons ?? "Could not create coupon"}'),
           backgroundColor: success ? Colors.green : Theme.of(context).colorScheme.error,
         ),
       );
@@ -154,11 +151,11 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ConstrainedBox( // Thêm ConstrainedBox ở đây
+    return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: kAdminCouponFormMaxWidth),
       child: Card(
         elevation: 8,
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // Điều chỉnh margin cho phù hợp với overlay
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: Padding(
           padding: const EdgeInsets.all(20.0),
@@ -173,13 +170,13 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Tạo Mã Giảm Giá Mới',
+                        'Create New Coupon',
                         style: theme.textTheme.titleLarge?.copyWith(fontSize: 18),
                       ),
                       IconButton(
                         icon: Icon(Icons.close, color: theme.iconTheme.color?.withOpacity(0.7)),
                         onPressed: widget.onCancel,
-                        tooltip: "Đóng",
+                        tooltip: "Close",
                       )
                     ],
                   ),
@@ -187,11 +184,11 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                   TextFormField(
                     controller: _codeController,
                     decoration: InputDecoration(
-                        labelText: 'Mã Giảm Giá (5 ký tự) *',
-                        hintText: 'Ví dụ: SALE50',
+                        labelText: 'Coupon Code (5 chars) *',
+                        hintText: 'e.g., SALE50',
                         suffixIcon: IconButton(
                           icon: const Icon(Icons.refresh_outlined, size: 20),
-                          tooltip: "Tạo mã ngẫu nhiên",
+                          tooltip: "Generate random code",
                           onPressed: () => setState(() => _codeController.text = _generateRandomCode()),
                         )
                     ),
@@ -201,71 +198,65 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                     ],
                     textCapitalization: TextCapitalization.characters,
                     validator: (value) {
-                      if (value == null || value.trim().isEmpty) return 'Vui lòng nhập mã';
-                      if (value.trim().length != 5) return 'Mã phải có đúng 5 ký tự';
-                      if (!RegExp(r'^[a-zA-Z0-9]{5}$').hasMatch(value.trim())) return 'Chỉ dùng chữ và số';
+                      if (value == null || value.trim().isEmpty) return 'Please enter a code';
+                      if (value.trim().length != 5) return 'Code must be exactly 5 characters';
+                      if (!RegExp(r'^[a-zA-Z0-9]{5}$').hasMatch(value.trim())) return 'Only letters and numbers allowed';
                       return null;
                     },
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _descriptionController,
-                    decoration: const InputDecoration(labelText: 'Mô tả'),
+                    decoration: const InputDecoration(labelText: 'Description'),
                     maxLines: 2,
                   ),
                   const SizedBox(height: 16),
-                  // Type Dropdown (Fixed or Percentage)
                   DropdownButtonFormField<String>(
                     value: _couponType,
-                    decoration: const InputDecoration(labelText: 'Loại giảm giá *'),
+                    decoration: const InputDecoration(labelText: 'Discount Type *'),
                     items: const [
-                      DropdownMenuItem(value: 'fixed_amount', child: Text('Số tiền cố định (VNĐ)')),
-                      DropdownMenuItem(value: 'percentage', child: Text('Phần trăm (%)')),
+                      DropdownMenuItem(value: 'fixed_amount', child: Text('Fixed Amount (\$)')),
+                      DropdownMenuItem(value: 'percentage', child: Text('Percentage (%)')),
                     ],
                     onChanged: (value) {
                       if (value != null) {
                         setState(() {
                           _couponType = value;
-                          // Reset value if switching type to avoid confusion
-                          if (value == 'fixed_amount' && !_fixedDiscountOptions.contains(double.tryParse(_valueController.text))) {
-                            _valueController.text = _fixedDiscountOptions.first.toInt().toString();
-                          } else if (value == 'percentage') {
-                            // _valueController.clear(); // Or set a default percentage
+                          if (value == 'percentage') {
+                            _valueController.text = "10";
+                          } else {
+                            _valueController.text = "10";
                           }
                         });
                       }
                     },
-                    validator: (value) => value == null ? 'Vui lòng chọn loại giảm giá' : null,
+                    validator: (value) => value == null ? 'Please select a discount type' : null,
                   ),
                   const SizedBox(height: 16),
-
-                  // Value Input (TextFormField)
                   TextFormField(
                     controller: _valueController,
                     decoration: InputDecoration(
-                      labelText: _couponType == 'fixed_amount' ? 'Giá trị giảm (VNĐ) *' : 'Tỷ lệ giảm (%) *',
-                      hintText: _couponType == 'fixed_amount' ? 'Ví dụ: 10000' : 'Ví dụ: 10 (cho 10%)',
+                      labelText: _couponType == 'fixed_amount' ? 'Discount Value (\$) *' : 'Discount Rate (%) *',
+                      hintText: _couponType == 'fixed_amount' ? 'e.g., 10' : 'e.g., 15 (for 15%)',
                     ),
                     keyboardType: TextInputType.numberWithOptions(decimal: _couponType == 'percentage'),
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(_couponType == 'percentage' ? RegExp(r'^\d+\.?\d{0,2}') : RegExp(r'^\d+'))
                     ],
                     validator: (value) {
-                      if (value == null || value.trim().isEmpty) return 'Vui lòng nhập giá trị';
+                      if (value == null || value.trim().isEmpty) return 'Please enter a value';
                       final val = double.tryParse(value.trim());
-                      if (val == null || val <= 0) return 'Giá trị phải lớn hơn 0';
-                      if (_couponType == 'percentage' && val > 100) return 'Tỷ lệ không quá 100%';
+                      if (val == null || val <= 0) return 'Value must be greater than 0';
+                      if (_couponType == 'percentage' && val > 100) return 'Rate cannot exceed 100%';
                       return null;
                     },
                   ),
                   const SizedBox(height: 16),
-
-                  // Max Discount Value (only for percentage)
                   if (_couponType == 'percentage')
                     TextFormField(
                       controller: _maxDiscountValueController,
                       decoration: const InputDecoration(
-                          labelText: 'Giảm tối đa (VNĐ) (Bỏ trống nếu không giới hạn)'),
+                          labelText: 'Max Discount (\$) (Leave empty for no limit)'),
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     ),
@@ -274,7 +265,7 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                   TextFormField(
                     controller: _minOrderValueController,
                     decoration: const InputDecoration(
-                        labelText: 'Đơn hàng tối thiểu (VNĐ) (Bỏ trống nếu không)'),
+                        labelText: 'Minimum Order (\$) (Leave empty if none)'),
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   ),
@@ -284,18 +275,13 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                       Expanded(
                         child: TextFormField(
                           controller: _usageLimitTotalController,
-                          decoration: const InputDecoration(labelText: 'Tổng lượt sử dụng *'),
+                          decoration: const InputDecoration(labelText: 'Total Usage Limit *'),
                           keyboardType: TextInputType.number,
                           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                           validator: (value) {
-                            if (value == null || value.trim().isEmpty) return 'Nhập giới hạn';
+                            if (value == null || value.trim().isEmpty) return 'Enter limit';
                             final numVal = int.tryParse(value.trim());
-                            if (numVal == null || numVal <= 0) return 'Phải > 0';
-                            if (numVal > 10 && _couponType == 'fixed_amount' && _fixedDiscountOptions.contains(double.tryParse(_valueController.text))) {
-                              // This specific validation for 10 uses was for the simple version.
-                              // For the extended form, you might allow more.
-                              // For now, let's keep it flexible or remove this specific check.
-                            }
+                            if (numVal == null || numVal <= 0) return 'Must be > 0';
                             return null;
                           },
                         ),
@@ -304,7 +290,7 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                       Expanded(
                         child: TextFormField(
                           controller: _usageLimitPerUserController,
-                          decoration: const InputDecoration(labelText: 'Lượt dùng/User (Để trống nếu không giới hạn)'),
+                          decoration: const InputDecoration(labelText: 'Uses/User (Empty if no limit)'),
                           keyboardType: TextInputType.number,
                           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         ),
@@ -312,7 +298,7 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Text("Thời gian hiệu lực (bỏ trống nếu không giới hạn):", style: theme.textTheme.bodySmall),
+                  Text("Validity Period (leave empty for no limit):", style: theme.textTheme.bodySmall),
                   Row(
                     children: [
                       Expanded(
@@ -320,10 +306,10 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                           onTap: () => _selectDate(context, true),
                           child: InputDecorator(
                             decoration: InputDecoration(
-                              labelText: 'Từ ngày',
+                              labelText: 'From Date',
                               suffixIcon: _startDate != null ? IconButton(icon: Icon(Icons.clear, size: 18), onPressed: () => setState(()=> _startDate = null)) : null,
                             ),
-                            child: Text(_startDate != null ? DateFormat('dd/MM/yyyy').format(_startDate!) : 'Chọn ngày'),
+                            child: Text(_startDate != null ? DateFormat('MM/dd/yyyy').format(_startDate!) : 'Select date'),
                           ),
                         ),
                       ),
@@ -333,10 +319,10 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                           onTap: () => _selectDate(context, false),
                           child: InputDecorator(
                             decoration: InputDecoration(
-                              labelText: 'Đến ngày',
+                              labelText: 'To Date',
                               suffixIcon: _expiryDate != null ? IconButton(icon: Icon(Icons.clear, size: 18), onPressed: () => setState(()=> _expiryDate = null)) : null,
                             ),
-                            child: Text(_expiryDate != null ? DateFormat('dd/MM/yyyy').format(_expiryDate!) : 'Chọn ngày'),
+                            child: Text(_expiryDate != null ? DateFormat('MM/dd/yyyy').format(_expiryDate!) : 'Select date'),
                           ),
                         ),
                       ),
@@ -344,7 +330,7 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                   ),
                   const SizedBox(height: 16),
                   SwitchListTile(
-                    title: const Text('Kích hoạt mã?'),
+                    title: const Text('Activate coupon?'),
                     value: _isActive,
                     onChanged: (bool value) => setState(() => _isActive = value),
                     activeColor: theme.colorScheme.secondaryContainer.withOpacity(0.7), dense: true, contentPadding: EdgeInsets.zero,
@@ -357,7 +343,7 @@ class _CreateCouponFormState extends State<CreateCouponForm> {
                     onPressed: _isLoading ? null : _saveCoupon,
                     child: _isLoading
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                        : const Text('Lưu Mã Giảm Giá'),
+                        : const Text('Save Coupon'),
                   ),
                 ],
               ),

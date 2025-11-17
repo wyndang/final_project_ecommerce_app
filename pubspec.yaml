@@ -1,5 +1,5 @@
 name: final_project
-description: "A new Flutter project."
+description: "Ứng dụng đặt tour du lịch bản địa"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -37,11 +37,18 @@ dependencies:
   appwrite: ^15.0.2
   image_picker: ^1.1.2
   animated_background: ^2.0.0
+  flutter_gen: ^5.10.0
   flutter_localization: ^0.3.2
+  flutter_localizations: # Thêm dòng này
+    sdk: flutter         # Thêm dòng này
+  flutter_markdown: ^0.7.1 # <--- THÊM DÒNG NÀY
+  #flutter_web_auth_2: ^3.1.2
+  table_calendar: ^3.1.1  # <--- THÊM DÒNG NÀY
   shared_preferences: ^2.0.0
   flutter_lints: ^5.0.0 # Hoặc phiên bản của bạn
   flutter_launcher_icons: ^0.13.1 # Kiểm tra phiên bản mới nhất trên pub.dev
-
+  go_router: ^17.0.0
+  flutter_riverpod: ^3.0.3
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
@@ -49,6 +56,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+dependency_overrides:
+  flutter_web_auth_2: ^4.1.0
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -67,12 +76,23 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  generate: true # Rất quan trọng! Bật tính năng tạo mã tự động
   assets:
     - assets/images/
+    - assets/images/logo/
+    - assets/images/hotels/
+    - assets/images/reviews/
+
   fonts:
-    - family: Yellowtail
+    - family: PirataOne
       fonts:
-        - asset: fonts/Yellowtail-Regular.ttf
+        - asset: fonts/TradeWinds-Regular.ttf
+    - family: Caudex
+      fonts:
+        - asset: fonts/Play-Regular.ttf
+        - asset: fonts/Play-Bold.ttf
+          weight: 700
+
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -123,6 +143,7 @@ flutter_launcher_icons:
     image_path: "assets/images/logo_app.png"
     background_color: "#0175C2" # Màu nền cho web app manifest
     heme_color: "#0175C2" # Màu theme cho web app manifest
+    icon_size: 512
 
   # Cấu hình cho Windows (tùy chọn)
   windows:

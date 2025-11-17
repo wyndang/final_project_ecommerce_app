@@ -1,39 +1,40 @@
-// lib/features/admin/providers/admin_product_provider.dart
+// final_project/lib/features/admin/providers/admin_product_provider.dart
 import 'package:flutter/material.dart';
 import 'package:final_project/services/appwrite_service.dart';
 import 'package:final_project/models/appwrite_product.dart';
 import 'package:final_project/models/appwrite_category.dart';
 import 'dart:developer' as developer;
-import 'package:appwrite/appwrite.dart' as aw;
 import 'package:appwrite/models.dart' as aw_models;
 import 'package:image_picker/image_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:final_project/main.dart' show PRODUCT_IMAGES_BUCKET_ID, CATEGORIES_COLLECTION_ID, APPWRITE_DATABASE_ID, PRODUCTS_COLLECTION_ID; // Import các hằng số cần thiết
+import 'package:final_project/main.dart' as main_constants;
 import 'dart:math' as math;
-
 
 class AdminProductProvider with ChangeNotifier {
   final AppwriteService _appwriteService;
 
-  AdminProductProvider(this._appwriteService) {
-    // fetchCategories(); // Có thể gọi ở initState của màn hình ProductManagementScreen
-  }
+  AdminProductProvider(this._appwriteService);
 
-  // === PRODUCTS STATE ===
+  // --- START: THAY ĐỔI BIẾN STATE ---
   List<AppwriteProduct> _products = [];
   bool _isLoadingProducts = false;
+  bool _isLoadingMore = false;
   String? _productError;
-  int _productsTotal = 0;
-  int _productsCurrentPage = 0;
-  final int _productsPerPage = 15;
+  int _productsTotalFromServer = 0;
+  bool _hasMoreProducts = true;
+  int _currentPage = 0;
+  final int _productsPerPage = 20;
+
+  String _currentSearchQuery = '';
+  String? _currentCategoryIdFilter;
 
   List<AppwriteProduct> get products => _products;
   bool get isLoadingProducts => _isLoadingProducts;
+  bool get isLoadingMore => _isLoadingMore;
   String? get productError => _productError;
-  int get productsTotal => _productsTotal;
-  bool get hasMoreProducts => _products.length < _productsTotal;
+  int get productsTotalOnServer => _productsTotalFromServer;
+  bool get hasMoreProducts => _hasMoreProducts;
+  // --- END: THAY ĐỔI BIẾN STATE ---
 
-  // === CATEGORIES STATE ===
   List<AppwriteCategory> _categories = [];
   bool _isLoadingCategories = false;
   String? _categoryError;
@@ -42,45 +43,33 @@ class AdminProductProvider with ChangeNotifier {
   bool get isLoadingCategories => _isLoadingCategories;
   String? get categoryError => _categoryError;
 
-  // === PRODUCT METHODS ===
-  Future<void> fetchProducts({String? searchQuery, bool refresh = false, String? categoryIdFilter}) async {
+  // --- START: SỬA LẠI HOÀN TOÀN HÀM FETCH ---
+  Future<void> fetchProducts({bool refresh = false}) async {
     if (refresh) {
-      _productsCurrentPage = 0;
+      if (_isLoadingProducts) return;
+      _isLoadingProducts = true;
+      _currentPage = 0;
       _products = [];
-      _productsTotal = 0;
+      _hasMoreProducts = true;
+    } else {
+      if (_isLoadingProducts || _isLoadingMore || !_hasMoreProducts) return;
+      _isLoadingMore = true;
     }
-    if (_isLoadingProducts && !refresh) return;
-    if (!hasMoreProducts && !refresh && _products.isNotEmpty && searchQuery == null && categoryIdFilter == null) return;
 
-    _isLoadingProducts = true;
     _productError = null;
-    if (_productsCurrentPage == 0 || refresh || searchQuery != null || categoryIdFilter != null) {
-      notifyListeners();
-    }
+    notifyListeners();
 
     try {
-      final response = await _appwriteService.adminListProducts(
-        offset: _productsCurrentPage * _productsPerPage,
+      final responseMap = await _appwriteService.adminListProducts(
+        offset: _currentPage * _productsPerPage,
         limit: _productsPerPage,
-        searchQuery: searchQuery,
-        categoryIdFilter: categoryIdFilter,
+        searchQuery: _currentSearchQuery.isNotEmpty ? _currentSearchQuery : null,
+        categoryIdFilter: _currentCategoryIdFilter,
       );
 
-      final List<dynamic> productsData = response['products'] as List<dynamic>;
-      final List<AppwriteProduct> fetchedProducts = productsData.map((data) {
-        Map<String, dynamic> docData = data;
-        return AppwriteProduct.fromAppwrite(
-            aw_models.Document(
-                $id: docData['\$id'] ?? aw.ID.unique(),
-                $collectionId: PRODUCTS_COLLECTION_ID,
-                $databaseId: APPWRITE_DATABASE_ID,
-                $createdAt: docData['\$createdAt'] ?? DateTime.now().toIso8601String(),
-                $updatedAt: docData['\$updatedAt'] ?? DateTime.now().toIso8601String(),
-                $permissions: (docData['\$permissions'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
-                data: docData
-            )
-        );
-      }).toList();
+      final List<AppwriteProduct> fetchedProducts = (responseMap['products'] as List<dynamic>?)
+          ?.whereType<AppwriteProduct>().toList() ?? [];
+      _productsTotalFromServer = responseMap['total'] as int? ?? 0;
 
       if (refresh) {
         _products = fetchedProducts;
@@ -88,263 +77,126 @@ class AdminProductProvider with ChangeNotifier {
         final existingIds = _products.map((p) => p.id).toSet();
         _products.addAll(fetchedProducts.where((p) => !existingIds.contains(p.id)));
       }
-      _productsTotal = response['total'] as int;
-      if (fetchedProducts.isNotEmpty || refresh) {
-        _productsCurrentPage++;
-      }
+
+      _currentPage++;
+      _hasMoreProducts = _products.length < _productsTotalFromServer;
+
+      developer.log("AdminProductProvider: Fetched ${fetchedProducts.length} products. Total on server: $_productsTotalFromServer. Current list size: ${_products.length}. HasMore: $_hasMoreProducts", name: 'AdminProductProvider');
+
     } catch (e) {
-      _productError = e.toString();
-      developer.log('Error fetching admin products: $_productError', name: 'AdminProductProvider');
+      _productError = e.toString().replaceFirst("Exception: ", "");
+      developer.log('Error fetching products (server-side): $_productError', name: 'AdminProductProvider');
     } finally {
-      _isLoadingProducts = false;
+      if(refresh) _isLoadingProducts = false;
+      if(!refresh) _isLoadingMore = false;
       notifyListeners();
     }
   }
 
-  Future<bool> addProduct(Map<String, dynamic> productData) async {
-    _isLoadingProducts = true;
-    _productError = null;
+  Future<void> fetchMoreProducts() async {
+    await fetchProducts(refresh: false);
+  }
+
+  void updateAndFetch({String? searchQuery, String? categoryId}) {
+    bool hasChanged = false;
+    if (searchQuery != null && _currentSearchQuery != searchQuery) {
+      _currentSearchQuery = searchQuery;
+      hasChanged = true;
+    }
+    if (_currentCategoryIdFilter != categoryId) {
+      _currentCategoryIdFilter = categoryId;
+      hasChanged = true;
+    }
+
+    if (hasChanged) {
+      fetchProducts(refresh: true);
+    }
+  }
+  // --- END: SỬA LẠI HOÀN TOÀN HÀM FETCH ---
+
+  Future<void> fetchCategories() async {
+    if (_isLoadingCategories || _categories.isNotEmpty) return;
+    _isLoadingCategories = true;
+    _categoryError = null;
     notifyListeners();
     try {
-      final aw_models.Document? newProductDoc = await _appwriteService.adminCreateProduct(productData);
-      if (newProductDoc != null) {
-        final newProduct = AppwriteProduct.fromAppwrite(newProductDoc);
-        _products.insert(0, newProduct);
-        _productsTotal++;
-        notifyListeners();
-        return true;
-      }
-      _productError = "Không thể tạo sản phẩm từ dữ liệu trả về.";
-      notifyListeners();
-      return false;
+      _categories = await _appwriteService.getCategories();
     } catch (e) {
-      _productError = e.toString();
-      developer.log('Error adding product: $_productError', name: 'AdminProductProvider');
-      notifyListeners();
-      return false;
-    } finally {
-      _isLoadingProducts = false;
+      _categoryError = e.toString().replaceFirst("Exception: ", "");
     }
+    _isLoadingCategories = false;
+    notifyListeners();
+  }
+
+  Future<bool> addProduct(Map<String, dynamic> productData) async {
+    _productError = null;
+    final aw_models.Document? newProductDoc = await _appwriteService.adminCreateProduct(productData);
+    if (newProductDoc != null) {
+      await fetchProducts(refresh: true);
+      return true;
+    }
+    _productError = "Không thể tạo sản phẩm. Vui lòng thử lại.";
+    return false;
   }
 
   Future<bool> updateProduct(String productDocumentId, Map<String, dynamic> productUpdateData) async {
     _productError = null;
-    try {
-      final aw_models.Document? updatedProductDoc = await _appwriteService.adminUpdateProduct(productDocumentId, productUpdateData);
-      if (updatedProductDoc != null) {
-        final updatedProduct = AppwriteProduct.fromAppwrite(updatedProductDoc);
-        final index = _products.indexWhere((p) => p.id == productDocumentId);
-        if (index != -1) {
-          _products[index] = updatedProduct;
-        } else {
-          _products.add(updatedProduct); // Hoặc fetchProducts(refresh: true)
-        }
-        notifyListeners();
-        return true;
-      }
-      _productError = "Không thể cập nhật sản phẩm từ dữ liệu trả về.";
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _productError = e.toString();
-      developer.log('Error updating product $productDocumentId: $_productError', name: 'AdminProductProvider');
-      notifyListeners();
-      return false;
+    final aw_models.Document? updatedProductDoc = await _appwriteService.adminUpdateProduct(productDocumentId, productUpdateData);
+    if (updatedProductDoc != null) {
+      await fetchProducts(refresh: true);
+      return true;
     }
+    _productError = "Không thể cập nhật sản phẩm. Vui lòng thử lại.";
+    return false;
   }
 
   Future<bool> deleteProduct(String productDocumentId) async {
     _productError = null;
     try {
-      // Lấy thông tin sản phẩm để kiểm tra xem imageUrl có phải là File ID không trước khi xóa
-      AppwriteProduct? productToDelete;
-      try {
-        productToDelete = _products.firstWhere((p) => p.id == productDocumentId);
-      } catch (e) {
-        // Nếu không tìm thấy trong list (ví dụ do phân trang), lấy từ server
-        final doc = await _appwriteService.databases.getDocument(
-            databaseId: APPWRITE_DATABASE_ID,
-            collectionId: PRODUCTS_COLLECTION_ID,
-            documentId: productDocumentId
-        );
-        productToDelete = AppwriteProduct.fromAppwrite(doc);
-      }
-
       final success = await _appwriteService.adminDeleteProduct(productDocumentId);
       if (success) {
-        // Nếu imageUrl của sản phẩm không phải là một URL đầy đủ (tức là nó là File ID) thì mới xóa khỏi Storage
-        if (productToDelete?.imageUrl != null &&
-            productToDelete!.imageUrl!.isNotEmpty &&
-            !(productToDelete.imageUrl!.startsWith('http://') || productToDelete.imageUrl!.startsWith('https://'))) {
-          await deleteProductImage(productToDelete.imageUrl!);
-        }
-        // Tương tự cho moreImageUrls
-        if (productToDelete?.moreImageUrls != null) {
-          for (String fileIdOrUrl in productToDelete!.moreImageUrls) {
-            if (!(fileIdOrUrl.startsWith('http://') || fileIdOrUrl.startsWith('https://'))) {
-              await deleteProductImage(fileIdOrUrl);
-            }
-          }
-        }
-
         _products.removeWhere((p) => p.id == productDocumentId);
-        _productsTotal = math.max(0, _productsTotal - 1);
+        _productsTotalFromServer = math.max(0, _productsTotalFromServer - 1);
         notifyListeners();
         return true;
       }
-      _productError = "Xóa sản phẩm thất bại từ server.";
-      notifyListeners();
+      _productError = "Không thể xoá sản phẩm khỏi cơ sở dữ liệu.";
       return false;
     } catch (e) {
-      _productError = e.toString();
-      developer.log('Error deleting product $productDocumentId: $_productError', name: 'AdminProductProvider');
-      notifyListeners();
+      _productError = e.toString().replaceFirst("Exception: ", "");
       return false;
     }
   }
 
-  // === CATEGORY METHODS ===
-  Future<void> fetchCategories() async {
-    if (_isLoadingCategories) return;
-    _isLoadingCategories = true;
-    _categoryError = null;
-    notifyListeners();
-    try {
-      final response = await _appwriteService.adminListCategories();
-      final List<dynamic> categoriesData = response['categories'] as List<dynamic>;
-      _categories = categoriesData
-          .map((data) => AppwriteCategory.fromAppwrite(
-          aw_models.Document(
-              $id: data['\$id'] ?? aw.ID.unique(),
-              $collectionId: CATEGORIES_COLLECTION_ID,
-              $databaseId: APPWRITE_DATABASE_ID,
-              $createdAt: data['\$createdAt'] ?? DateTime.now().toIso8601String(),
-              $updatedAt: data['\$updatedAt'] ?? DateTime.now().toIso8601String(),
-              $permissions: (data['\$permissions'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
-              data: data as Map<String, dynamic>
-          )
-      )).toList();
-    } catch (e) {
-      _categoryError = e.toString();
-      developer.log('Error fetching admin categories: $_categoryError', name: 'AdminProductProvider');
-    } finally {
-      _isLoadingCategories = false;
-      notifyListeners();
-    }
-  }
-
-  Future<bool> addCategory(String name, String? iconIdentifier) async {
-    _isLoadingCategories = true;
-    _categoryError = null;
-    notifyListeners();
-    try {
-      final aw_models.Document? newCategoryDoc = await _appwriteService.adminCreateCategory(name, iconIdentifier);
-      if (newCategoryDoc != null) {
-        final newCategory = AppwriteCategory.fromAppwrite(newCategoryDoc);
-        _categories.add(newCategory);
-        notifyListeners();
-        return true;
-      }
-      _categoryError = "Không thể tạo danh mục từ dữ liệu trả về.";
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _categoryError = e.toString();
-      developer.log('Error adding category: $_categoryError', name: 'AdminProductProvider');
-      notifyListeners();
-      return false;
-    } finally {
-      _isLoadingCategories = false;
-    }
-  }
-
-  Future<bool> updateCategory(String categoryDocumentId, String name, String? iconIdentifier) async {
-    _isLoadingCategories = true;
-    _categoryError = null;
-    try {
-      final aw_models.Document? updatedCategoryDoc = await _appwriteService.adminUpdateCategory(categoryDocumentId, name: name, iconIdentifier: iconIdentifier);
-      if (updatedCategoryDoc != null) {
-        final updatedCategory = AppwriteCategory.fromAppwrite(updatedCategoryDoc);
-        final index = _categories.indexWhere((c) => c.id == categoryDocumentId);
-        if (index != -1) {
-          _categories[index] = updatedCategory;
-        } else {
-          _categories.add(updatedCategory);
-        }
-        notifyListeners();
-        return true;
-      }
-      _categoryError = "Không thể cập nhật danh mục từ dữ liệu trả về.";
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _categoryError = e.toString();
-      developer.log('Error updating category $categoryDocumentId: $_categoryError', name: 'AdminProductProvider');
-      notifyListeners();
-      return false;
-    } finally {
-      _isLoadingCategories = false;
-    }
-  }
-
-  Future<bool> deleteCategory(String categoryDocumentId) async {
-    _categoryError = null;
-    try {
-      final success = await _appwriteService.adminDeleteCategory(categoryDocumentId);
-      if (success) {
-        _categories.removeWhere((c) => c.id == categoryDocumentId);
-        notifyListeners();
-        developer.log("Category $categoryDocumentId deleted. Consider product re-categorization.", name: "AdminProductProvider");
-        return true;
-      }
-      _categoryError = "Xóa danh mục thất bại từ server.";
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _categoryError = e.toString();
-      developer.log('Error deleting category $categoryDocumentId: $_categoryError', name: 'AdminProductProvider');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  // === IMAGE UPLOAD METHODS ===
-  // Hàm này sẽ upload ảnh mới lên Appwrite Storage và trả về File ID.
-  // Nếu người dùng chọn giữ URL cũ, thì không gọi hàm này.
   Future<String?> uploadProductImage(XFile imageFile) async {
+    _productError = null;
     try {
-      final file = await _appwriteService.uploadImageToBucket(imageFile, PRODUCT_IMAGES_BUCKET_ID);
+      final file = await _appwriteService.uploadImageToBucket(imageFile, main_constants.PRODUCT_IMAGES_BUCKET_ID);
       return file.$id;
     } catch (e) {
-      _productError = "Lỗi tải ảnh sản phẩm lên: ${e.toString()}";
+      _productError = "Lỗi tải ảnh sản phẩm lên: ${e.toString().replaceFirst("Exception: ", "")}";
       developer.log(_productError!, name: "AdminProductProvider.ImageUpload.Error");
       notifyListeners();
       return null;
     }
   }
 
-  // Hàm này dùng để lấy URL xem ảnh từ File ID (nếu ảnh được lưu trên Appwrite Storage)
-  String getProductImageViewUrl(String fileId) {
-    // Kiểm tra xem fileId có phải là URL đầy đủ không
-    if (fileId.startsWith('http://') || fileId.startsWith('https://')) {
-      return fileId; // Nếu là URL, trả về chính nó
+  String getProductImageViewUrl(String fileIdOrUrl) {
+    if (fileIdOrUrl.startsWith('http://') || fileIdOrUrl.startsWith('https://')) {
+      return fileIdOrUrl;
     }
-    // Nếu không phải URL, coi nó là File ID và lấy URL từ Appwrite
-    return _appwriteService.getImageViewUrl(PRODUCT_IMAGES_BUCKET_ID, fileId);
+    return _appwriteService.getImageViewUrl(main_constants.PRODUCT_IMAGES_BUCKET_ID, fileIdOrUrl);
   }
 
-  // Hàm này để xóa ảnh khỏi Appwrite Storage dựa trên File ID.
-  // Sẽ chỉ được gọi nếu ảnh đó thực sự là File ID (không phải URL đầy đủ).
-  Future<void> deleteProductImage(String fileId) async {
-    // Kiểm tra lại lần nữa để chắc chắn không cố xóa một URL
-    if (fileId.startsWith('http://') || fileId.startsWith('https://')) {
-      developer.log("Skipping deletion of full URL from storage: $fileId", name: "AdminProductProvider.ImageDelete");
+  Future<void> deleteProductImage(String fileIdOrUrl) async {
+    if (fileIdOrUrl.startsWith('http://') || fileIdOrUrl.startsWith('https://')) {
+      developer.log("Skipping deletion of full URL from storage: $fileIdOrUrl", name: "AdminProductProvider.ImageDelete");
       return;
     }
     try {
-      await _appwriteService.deleteImageFromBucket(PRODUCT_IMAGES_BUCKET_ID, fileId);
+      await _appwriteService.deleteImageFromBucket(main_constants.PRODUCT_IMAGES_BUCKET_ID, fileIdOrUrl);
     } catch (e) {
-      developer.log("Lỗi xóa ảnh sản phẩm $fileId từ Storage: ${e.toString()}", name: "AdminProductProvider.ImageDelete");
+      developer.log("Lỗi xóa ảnh sản phẩm trong provider: $e", name: "AdminProductProvider.ImageDelete.Error");
     }
   }
 }

@@ -57,7 +57,7 @@ class AppwriteSupportMessage {
       id: document.$id,
       // QUAN TRỌNG: Đảm bảo key 'conversationId' khớp với schema của bạn trên Appwrite
       // Hoặc dùng 'threadId' nếu bạn đã đặt tên như vậy trong schema
-      conversationId: data['conversationId'] ?? data['threadId'] ?? '',
+      conversationId: data['conversationId'] ?? '',
       senderId: data['senderId'] ?? '',
       receiverId: data['receiverId'] ?? '', // Lấy receiverId
       senderName: data['senderName'],

@@ -7,8 +7,7 @@ import 'package:final_project/models/appwrite_order.dart';
 import 'package:final_project/features/admin/screens/orders/admin_order_detail_screen.dart'; // To navigate to order detail
 import 'package:intl/intl.dart';
 
-// Giả sử bạn có hằng số này, nếu không hãy định nghĩa nó
-const double kAdminContentMaxWidth = 900.0; // Hoặc giá trị bạn muốn
+const double kAdminContentMaxWidth = 900.0;
 
 class CouponDetailScreen extends StatefulWidget {
   final String couponId;
@@ -29,7 +28,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
 
   Widget _buildDetailRow(String label, String value, ThemeData theme, {Color? valueColor, int maxLines = 1}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7.0), // Slightly increased padding
+      padding: const EdgeInsets.symmetric(vertical: 7.0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -39,10 +38,10 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
                 label,
                 style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurface.withOpacity(0.75),
-                    fontSize: 13 // Slightly larger label
+                    fontSize: 13
                 ),
               )),
-          const SizedBox(width: 12), // Increased spacing
+          const SizedBox(width: 12),
           Expanded(
             flex: 3,
             child: Text(
@@ -50,7 +49,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
               style: theme.textTheme.bodyLarge?.copyWith(
                   fontWeight: FontWeight.w500,
                   color: valueColor,
-                  fontSize: 14 // Slightly larger value
+                  fontSize: 14
               ),
               maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
@@ -71,26 +70,26 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-            coupon != null ? 'Chi tiết Mã: ${coupon.code}' : 'Chi tiết Mã Giảm Giá',
+            coupon != null ? 'Details: ${coupon.code}' : 'Coupon Details',
             style: theme.appBarTheme.titleTextStyle),
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 1,
       ),
-      body: Center( // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< WRAP WITH CENTER
-        child: ConstrainedBox( // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< AND ConstrainedBox
+      body: Center(
+        child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kAdminContentMaxWidth),
           child: couponProvider.isLoadingCouponDetails
               ? const Center(child: CircularProgressIndicator())
               : couponProvider.errorLoadingCouponDetails != null
               ? Center(
-              child: Padding( // Added padding for error message
+              child: Padding(
                 padding: const EdgeInsets.all(16.0),
-                child: Text('Lỗi: ${couponProvider.errorLoadingCouponDetails}',
+                child: Text('Error: ${couponProvider.errorLoadingCouponDetails}',
                   style: TextStyle(color: theme.colorScheme.error), textAlign: TextAlign.center,),
               ))
               : coupon == null
-              ? const Center(child: Text('Không tìm thấy thông tin mã giảm giá.'))
-              : RefreshIndicator( // Added RefreshIndicator
+              ? const Center(child: Text('Coupon details not found.'))
+              : RefreshIndicator(
             onRefresh: () => Provider.of<AdminCouponProvider>(context, listen: false)
                 .fetchCouponDetails(widget.couponId),
             child: SingleChildScrollView(
@@ -98,7 +97,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text("Thông Tin Cơ Bản", style: theme.textTheme.headlineSmall?.copyWith(fontSize: 18)),
+                  Text("Basic Information", style: theme.textTheme.headlineSmall?.copyWith(fontSize: 18)),
                   const SizedBox(height: 8),
                   Card(
                     elevation: 2,
@@ -108,30 +107,30 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildDetailRow('Mã Code:', coupon.code, theme),
+                          _buildDetailRow('Code:', coupon.code, theme),
                           if (coupon.description != null && coupon.description!.isNotEmpty)
-                            _buildDetailRow('Mô tả:', coupon.description!, theme, maxLines: 3),
+                            _buildDetailRow('Description:', coupon.description!, theme, maxLines: 3),
                           _buildDetailRow(
-                              'Loại:',
+                              'Type:',
                               coupon.type == 'fixed_amount'
-                                  ? 'Số tiền cố định'
-                                  : (coupon.type == 'percentage' ? 'Phần trăm' : coupon.type),
+                                  ? 'Fixed Amount'
+                                  : (coupon.type == 'percentage' ? 'Percentage' : coupon.type),
                               theme),
-                          _buildDetailRow('Giá trị:', coupon.valueFormatted, theme),
+                          _buildDetailRow('Value:', coupon.valueFormatted, theme),
                           if (coupon.minOrderValue != null && coupon.minOrderValue! > 0)
                             _buildDetailRow(
-                                'Đơn tối thiểu:',
+                                'Minimum Order:',
                                 NumberFormat.currency(
-                                    locale: 'vi_VN', symbol: '₫', decimalDigits: 0)
+                                    locale: 'en_US', symbol: '\$', decimalDigits: 2)
                                     .format(coupon.minOrderValue),
                                 theme),
                           if (coupon.type == 'percentage' &&
                               coupon.maxDiscountValue != null &&
                               coupon.maxDiscountValue! > 0)
                             _buildDetailRow(
-                                'Giảm tối đa:',
+                                'Maximum Discount:',
                                 NumberFormat.currency(
-                                    locale: 'vi_VN', symbol: '₫', decimalDigits: 0)
+                                    locale: 'en_US', symbol: '\$', decimalDigits: 2)
                                     .format(coupon.maxDiscountValue),
                                 theme),
                         ],
@@ -139,7 +138,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  Text("Trạng Thái & Sử Dụng", style: theme.textTheme.headlineSmall?.copyWith(fontSize: 18)),
+                  Text("Status & Usage", style: theme.textTheme.headlineSmall?.copyWith(fontSize: 18)),
                   const SizedBox(height: 8),
                   Card(
                     elevation: 2,
@@ -148,34 +147,34 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
                       padding: const EdgeInsets.all(16.0),
                       child: Column(
                         children: [
-                          _buildDetailRow('Ngày tạo:', coupon.createdAtFormatted, theme),
+                          _buildDetailRow('Created On:', coupon.createdAtFormatted, theme),
                           if (coupon.startDate != null)
-                            _buildDetailRow('Hiệu lực từ:',
-                                DateFormat('dd/MM/yyyy').format(coupon.startDate!), theme),
+                            _buildDetailRow('Valid From:',
+                                DateFormat('MM/dd/yyyy').format(coupon.startDate!), theme),
                           if (coupon.expiryDate != null)
-                            _buildDetailRow('Hết hạn vào:',
-                                DateFormat('dd/MM/yyyy').format(coupon.expiryDate!), theme),
+                            _buildDetailRow('Expires On:',
+                                DateFormat('MM/dd/yyyy').format(coupon.expiryDate!), theme),
                           _buildDetailRow(
-                              'Số lần sử dụng:', '${coupon.timesUsed} / ${coupon.maxUses}', theme),
+                              'Usage Count:', '${coupon.timesUsed} / ${coupon.maxUses}', theme),
                           if (coupon.usageLimitPerUser != null && coupon.usageLimitPerUser! > 0)
                             _buildDetailRow(
-                                'Lượt dùng/User:', '${coupon.usageLimitPerUser} lần', theme),
+                                'Limit Per User:', '${coupon.usageLimitPerUser} time(s)', theme),
                           _buildDetailRow(
-                              'Trạng thái:', coupon.isActive ? 'Kích hoạt' : 'Vô hiệu hóa', theme,
+                              'Status:', coupon.isActive ? 'Active' : 'Inactive', theme,
                               valueColor:
                               coupon.isActive ? Colors.green.shade700 : Colors.red.shade700),
                           _buildDetailRow(
-                              'Còn hiệu lực (logic):', coupon.isStillValid ? 'Còn' : 'Không', theme,
+                              'Is Valid (Logic):', coupon.isStillValid ? 'Yes' : 'No', theme,
                               valueColor: coupon.isStillValid
                                   ? Colors.green.shade700
                                   : Colors.red.shade700),
-                          _buildDetailRow('ID Document:', coupon.id, theme),
+                          _buildDetailRow('Document ID:', coupon.id, theme),
                         ],
                       ),
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Text('Các đơn hàng đã áp dụng (${orders.length}):',
+                  Text('Applied to Orders (${orders.length}):',
                       style: theme.textTheme.headlineSmall?.copyWith(fontSize: 18)),
                   const SizedBox(height: 10),
                   if (couponProvider.isLoadingCouponDetails && orders.isEmpty)
@@ -184,7 +183,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 16.0),
                       child: Center(
-                          child: Text('Chưa có đơn hàng nào áp dụng mã này.',
+                          child: Text('No orders have used this coupon yet.',
                               style: theme.textTheme.bodyMedium
                                   ?.copyWith(color: Colors.grey[600]))),
                     )
@@ -201,11 +200,11 @@ class _CouponDetailScreenState extends State<CouponDetailScreen> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           child: ListTile(
                             title: Text(
-                                'Đơn hàng #${order.id.substring(0, 8).toUpperCase()}',
+                                'Order #${order.id.substring(0, 8).toUpperCase()}',
                                 style: theme.textTheme.titleSmall
                                     ?.copyWith(color: theme.colorScheme.secondary)),
                             subtitle: Text(
-                              'Khách: ${order.recipientName}\nNgày: ${DateFormat('dd/MM/yy HH:mm').format(order.createdAt)}',
+                              'Customer: ${order.recipientName}\nDate: ${DateFormat('MM/dd/yy HH:mm').format(order.createdAt)}',
                               style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
                             ),
                             trailing: const Icon(Icons.chevron_right, size: 20),

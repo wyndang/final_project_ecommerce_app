@@ -8,6 +8,7 @@ class AppwriteReview {
   final String userName;
   final String comment;
   final double? rating;
+  final List<String> images;
   final DateTime createdAt;
 
   AppwriteReview({
@@ -17,6 +18,7 @@ class AppwriteReview {
     required this.userName,
     required this.comment,
     this.rating,
+    this.images = const [], // <-- THÊM MỚI (với giá trị mặc định)
     required this.createdAt,
   });
 
@@ -29,6 +31,9 @@ class AppwriteReview {
       userName: data['userName'],
       comment: data['comment'],
       rating: (data['rating'] as num?)?.toDouble(),
+      // <-- THÊM MỚI: Đọc danh sách ảnh từ Appwrite
+      // Appwrite trả về List<dynamic>, cần cast sang List<String>
+      images: (data['images'] as List<dynamic>?)?.cast<String>() ?? [],
       createdAt: DateTime.tryParse(data['\$createdAt'] ?? document.$createdAt) ?? DateTime.now(),
     );
   }

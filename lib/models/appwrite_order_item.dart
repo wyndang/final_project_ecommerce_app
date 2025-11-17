@@ -10,6 +10,7 @@ class AppwriteOrderItem {
   final int quantity;
   final double priceAtPurchase;
   final String? selectedVariant;
+  final bool isReviewed;
 
   AppwriteOrderItem({
     required this.id,
@@ -20,6 +21,7 @@ class AppwriteOrderItem {
     required this.quantity,
     required this.priceAtPurchase,
     this.selectedVariant,
+    this.isReviewed = false,
   });
 
   factory AppwriteOrderItem.fromAppwrite(aw_models.Document document) {
@@ -33,6 +35,7 @@ class AppwriteOrderItem {
       quantity: (data['quantity'] as num?)?.toInt() ?? 0,
       priceAtPurchase: (data['priceAtPurchase'] as num?)?.toDouble() ?? 0.0,
       selectedVariant: data['selectedVariant'],
+      isReviewed: data['isReviewed'] ?? false,
     );
   }
 
@@ -40,12 +43,13 @@ class AppwriteOrderItem {
     return AppwriteOrderItem(
       id: docId,
       orderId: ordId,
-      productId: map['productId'],
+      productId: map['productId'] ?? '',
       productName: map['productName'] ?? 'N/A',
       productImageUrl: map['productImageUrl'],
       quantity: (map['quantity'] as num?)?.toInt() ?? 0,
       priceAtPurchase: (map['priceAtPurchase'] as num?)?.toDouble() ?? 0.0,
       selectedVariant: map['selectedVariant'],
+      isReviewed: map['isReviewed'] ?? false,
     );
   }
 
@@ -59,4 +63,54 @@ class AppwriteOrderItem {
       'selectedVariant': selectedVariant,
     };
   }
+
+  // === SỬA LỖI: THÊM HÀM NÀY ===
+  factory AppwriteOrderItem.fromMapForGuest(Map<String, dynamic> map, {required String orderId}) {
+    return AppwriteOrderItem(
+      // Dùng productId làm ID tạm thời cho guest item, vì nó không có $id
+      id: map['productId'] ?? 'guest_item_${DateTime.now().millisecondsSinceEpoch}',
+      orderId: orderId,
+      productId: map['productId'] ?? '',
+      productName: map['productName'] ?? 'N/A',
+      productImageUrl: map['productImageUrl'],
+      quantity: (map['quantity'] as num?)?.toInt() ?? 0,
+      priceAtPurchase: (map['priceAtPurchase'] as num?)?.toDouble() ?? 0.0,
+      selectedVariant: map['selectedVariant'],
+      isReviewed: map['isReviewed'] ?? false,
+    );
+  }
+  // === KẾT THÚC HÀM MỚI ===
+
+  // =======================================================================
+  // === START: ADDED `copyWith` METHOD TO FIX THE ERROR ===================
+  // =======================================================================
+
+  /// Creates a new AppwriteOrderItem instance with updated properties.
+  AppwriteOrderItem copyWith({
+    String? id,
+    String? orderId,
+    String? productId,
+    String? productName,
+    String? productImageUrl,
+    int? quantity,
+    double? priceAtPurchase,
+    String? selectedVariant,
+    bool? isReviewed,
+  }) {
+    return AppwriteOrderItem(
+      id: id ?? this.id,
+      orderId: orderId ?? this.orderId,
+      productId: productId ?? this.productId,
+      productName: productName ?? this.productName,
+      productImageUrl: productImageUrl ?? this.productImageUrl,
+      quantity: quantity ?? this.quantity,
+      priceAtPurchase: priceAtPurchase ?? this.priceAtPurchase,
+      selectedVariant: selectedVariant ?? this.selectedVariant,
+      isReviewed: isReviewed ?? this.isReviewed,
+    );
+  }
+
+// =======================================================================
+// === END: ADDED `copyWith` METHOD ======================================
+// =======================================================================
 }

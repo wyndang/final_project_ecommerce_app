@@ -17,7 +17,7 @@ class _AddressListScreenState extends State<AddressListScreen> {
   @override
   void initState() {
     super.initState();
-    // Tải danh sách địa chỉ khi màn hình được khởi tạo nếu chưa có
+    // Load the list of addresses when the screen is initialized if not already loaded
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final profileProvider = Provider.of<UserProfileProvider>(context, listen: false);
       if (profileProvider.addresses.isEmpty && !profileProvider.isLoadingAddresses) {
@@ -31,8 +31,8 @@ class _AddressListScreenState extends State<AddressListScreen> {
       AddEditAddressScreen.routeName,
       arguments: {'addressToEdit': addressToEdit},
     ).then((result) {
-      // Tải lại danh sách địa chỉ sau khi thêm/sửa thành công
-      if (result == true) { // Giả sử AddEditAddressScreen trả về true nếu có thay đổi
+      // Reload the address list after adding/editing successfully
+      if (result == true) { // Assume AddEditAddressScreen returns true if changes were made
         final profileProvider = Provider.of<UserProfileProvider>(context, listen: false);
         if (profileProvider.userProfile != null) {
           profileProvider.loadAddresses(profileProvider.userProfile!.userId);
@@ -45,12 +45,12 @@ class _AddressListScreenState extends State<AddressListScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Xác nhận xóa'),
-        content: Text('Bạn có chắc muốn xóa địa chỉ "${address.recipientName} - ${address.streetAddress}"?'),
+        title: const Text('Confirm Deletion'),
+        content: Text('Are you sure you want to delete the address "${address.recipientName} - ${address.streetAddress}"?'),
         actions: <Widget>[
-          TextButton(child: const Text('Hủy'), onPressed: () => Navigator.of(ctx).pop(false)),
+          TextButton(child: const Text('Cancel'), onPressed: () => Navigator.of(ctx).pop(false)),
           TextButton(
-            child: Text('Xóa', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            child: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
             onPressed: () => Navigator.of(ctx).pop(true),
           ),
         ],
@@ -62,7 +62,7 @@ class _AddressListScreenState extends State<AddressListScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(success ? 'Xóa địa chỉ thành công!' : 'Lỗi xóa địa chỉ: ${provider.error ?? ""}'),
+            content: Text(success ? 'Address deleted successfully!' : 'Error deleting address: ${provider.error ?? ""}'),
             backgroundColor: success ? Colors.green : Theme.of(context).colorScheme.error,
           ),
         );
@@ -71,33 +71,32 @@ class _AddressListScreenState extends State<AddressListScreen> {
   }
 
   Future<void> _setAsDefault(BuildContext context, UserProfileProvider provider, AppwriteAddress address) async {
-    if (address.isDefault) return; // Không làm gì nếu đã là mặc định
+    if (address.isDefault) return; // Do nothing if already default
 
     final success = await provider.setAddressAsDefault(address.id);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(success ? 'Đặt địa chỉ mặc định thành công!' : 'Lỗi: ${provider.error ?? ""}'),
+          content: Text(success ? 'Set as default address successfully!' : 'Error: ${provider.error ?? ""}'),
           backgroundColor: success ? Colors.green : Theme.of(context).colorScheme.error,
         ),
       );
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text('Sổ địa chỉ', style: theme.appBarTheme.titleTextStyle),
+        title: Text('Address Book', style: theme.appBarTheme.titleTextStyle),
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 1,
         iconTheme: theme.appBarTheme.iconTheme,
         actions: [
           IconButton(
             icon: const Icon(Icons.add_location_alt_outlined),
-            tooltip: "Thêm địa chỉ mới",
+            tooltip: "Add new address",
             onPressed: () => _navigateToAddEditAddressScreen(),
           ),
         ],
@@ -116,17 +115,16 @@ class _AddressListScreenState extends State<AddressListScreen> {
                   children: [
                     Icon(Icons.error_outline, color: theme.colorScheme.error, size: 40),
                     const SizedBox(height: 8),
-                    Text("Lỗi tải danh sách địa chỉ: ${profileProvider.error}", textAlign: TextAlign.center),
+                    Text("Error loading address list: ${profileProvider.error}", textAlign: TextAlign.center),
                     const SizedBox(height: 16),
                     ElevatedButton.icon(
                         icon: const Icon(Icons.refresh),
-                        label: const Text("Thử lại"),
+                        label: const Text("Try Again"),
                         onPressed: () {
-                          if(profileProvider.userProfile != null){
+                          if (profileProvider.userProfile != null) {
                             profileProvider.loadAddresses(profileProvider.userProfile!.userId);
                           }
-                        }
-                    )
+                        }),
                   ],
                 ),
               ),
@@ -141,15 +139,15 @@ class _AddressListScreenState extends State<AddressListScreen> {
                   children: [
                     Icon(Icons.map_outlined, size: 60, color: theme.iconTheme.color?.withOpacity(0.5)),
                     const SizedBox(height: 16),
-                    Text('Bạn chưa có địa chỉ nào.', style: theme.textTheme.titleMedium),
+                    Text('You have no addresses yet.', style: theme.textTheme.titleMedium),
                     const SizedBox(height: 8),
-                    Text('Hãy thêm địa chỉ mới để giao hàng thuận tiện hơn.', style: theme.textTheme.bodyMedium, textAlign: TextAlign.center),
+                    Text('Add a new address for more convenient delivery.', style: theme.textTheme.bodyMedium, textAlign: TextAlign.center),
                     const SizedBox(height: 20),
                     ElevatedButton.icon(
                       icon: const Icon(Icons.add_circle_outline),
-                      label: const Text("Thêm địa chỉ mới"),
+                      label: const Text("Add New Address"),
                       onPressed: () => _navigateToAddEditAddressScreen(),
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -180,7 +178,7 @@ class _AddressListScreenState extends State<AddressListScreen> {
                           const SizedBox(height: 4),
                           Text(address.streetAddress, style: theme.textTheme.bodyMedium),
                           Text("${address.ward}, ${address.district}, ${address.city}", style: theme.textTheme.bodyMedium),
-                          Text("SĐT: ${address.phone}", style: theme.textTheme.bodyMedium),
+                          Text("Phone: ${address.phone}", style: theme.textTheme.bodyMedium),
                           if (address.label != null && address.label!.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 4.0),
@@ -195,7 +193,7 @@ class _AddressListScreenState extends State<AddressListScreen> {
                       ),
                       trailing: address.isDefault
                           ? Chip(
-                        label: const Text('Mặc định'),
+                        label: const Text('Default'),
                         backgroundColor: theme.colorScheme.primaryContainer.withOpacity(0.5),
                         labelStyle: TextStyle(fontSize: 10, color: theme.colorScheme.onPrimaryContainer, fontWeight: FontWeight.w500),
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
@@ -212,16 +210,16 @@ class _AddressListScreenState extends State<AddressListScreen> {
                           if (!address.isDefault)
                             TextButton(
                               onPressed: () => _setAsDefault(context, profileProvider, address),
-                              child: Text('Đặt làm mặc định', style: TextStyle(fontSize: 12, color: theme.colorScheme.primary)),
+                              child: Text('Set as Default', style: TextStyle(fontSize: 12, color: theme.colorScheme.primary)),
                             ),
                           IconButton(
                             icon: Icon(Icons.edit_outlined, size: 20, color: theme.iconTheme.color?.withOpacity(0.8)),
-                            tooltip: "Sửa",
+                            tooltip: "Edit",
                             onPressed: () => _navigateToAddEditAddressScreen(addressToEdit: address),
                           ),
                           IconButton(
                             icon: Icon(Icons.delete_outline, size: 20, color: theme.colorScheme.error.withOpacity(0.8)),
-                            tooltip: "Xóa",
+                            tooltip: "Delete",
                             onPressed: () => _deleteAddress(context, profileProvider, address),
                           ),
                         ],
@@ -231,7 +229,7 @@ class _AddressListScreenState extends State<AddressListScreen> {
                 ),
               );
             },
-            separatorBuilder: (context, index) => const SizedBox(height: 0), // Card đã có margin
+            separatorBuilder: (context, index) => const SizedBox(height: 0), // Card already has margin
           );
         },
       ),

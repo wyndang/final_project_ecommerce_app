@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'dart:convert';
-import 'package:appwrite/enums.dart'; // Đảm bảo import này
+import 'package:appwrite/enums.dart';
 
 import 'package:final_project/providers/auth_provider.dart';
 import 'package:final_project/providers/user_profile_provider.dart';
@@ -11,10 +11,13 @@ import 'package:final_project/main.dart' as main_app;
 
 import 'package:final_project/features/auth/screens/login_screen.dart';
 import 'package:final_project/features/home/screens/landing_screen.dart';
-import 'package:final_project/widgets/common_app_header.dart';
+import 'package:final_project/widgets/common_app_header.dart'; // ĐÃ IMPORT kPastelGradient
 import 'package:final_project/features/cart/screens/cart_screen.dart';
 import 'dart:developer' as developer;
 
+// ================== THÊM IMPORT NÀY ==================
+import 'package:final_project/widgets/blurred_container.dart';
+// ===================================================
 
 class RegisterScreen extends StatefulWidget {
   static const String routeName = '/register';
@@ -36,7 +39,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final double _headerPaddingVerticalSmall = 2.5;
   final double _searchBarHeight = 31;
   final double _mainAppBarContentHeight = 90;
-
 
   @override
   void initState() {
@@ -60,6 +62,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  void _navigateToCategory(BuildContext context, String categoryId, String categoryName) {
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      LandingScreen.routeName,
+          (route) => false,
+      arguments: {
+        'initialCategoryId': categoryId,
+        'initialCategoryName': categoryName,
+      },
+    );
+  }
+
   void _registerUser(BuildContext context) async {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -79,7 +92,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final userEmail = _emailController.text.trim();
 
       try {
-        // Sửa lỗi: Gọi đúng tên hàm
         await appwriteService.createUserProfile(
           userId: newUserId,
           fullName: _fullNameController.text.trim(),
@@ -92,23 +104,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
           await main_app.functions.createExecution(
             functionId: main_app.YOUR_MIGRATE_GUEST_ORDERS_FUNCTION_ID,
             body: jsonEncode({'newUserId': newUserId, 'userEmail': userEmail}),
-            method: ExecutionMethod.pOST, // Sử dụng enum từ Appwrite
+            method: ExecutionMethod.pOST,
           );
           developer.log("Migrate guest orders function called successfully.", name: "RegisterScreen");
         } catch (funcError) {
           developer.log("Error calling migrate guest orders function: $funcError", name: "RegisterScreen.Error");
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Lưu ý: Lỗi khi đồng bộ đơn hàng cũ của bạn.'), backgroundColor: Colors.orange),
+              const SnackBar(content: Text('Note: Error syncing your old orders.'), backgroundColor: Colors.orange),
             );
           }
         }
 
-        await profileProvider.loadUserProfile(newUserId); // Tải profile sau khi tạo
-        // Provider.of<CartProvider>(context, listen: false).loadCart(newUserId); // Có thể load lại giỏ hàng
+        await profileProvider.loadUserProfile(newUserId);
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đăng ký thành công!'), backgroundColor: Colors.green),
+          const SnackBar(content: Text('Registration successful!'), backgroundColor: Colors.green),
         );
         Navigator.of(context).pushNamedAndRemoveUntil(LandingScreen.routeName, (route) => false);
 
@@ -116,7 +127,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         developer.log("Error during post-registration (profile/function): $profileOrFunctionError", name: "RegisterScreen.Error");
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Đăng ký tài khoản thành công, nhưng có lỗi khi hoàn tất thiết lập hồ sơ.'), backgroundColor: Colors.orange),
+            const SnackBar(content: Text('Account registration successful, but there was an error completing profile setup.'), backgroundColor: Colors.orange),
           );
           Navigator.of(context).pushNamedAndRemoveUntil(LandingScreen.routeName, (route) => false);
         }
@@ -124,26 +135,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } else if (mounted && authProvider.error != null) {
       bool emailExistsError = (authProvider.error!.toLowerCase().contains('user with the same email already exists') ||
           authProvider.error!.toLowerCase().contains('a user with the same email already exists') ||
-          authProvider.error!.toLowerCase().contains('email có thể đã tồn tại'));
+          authProvider.error!.toLowerCase().contains('email may already exist'));
 
       if (emailExistsError) {
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Email đã được sử dụng'),
+            title: const Text('Email Already Used'),
             content: const Text(
-                'Địa chỉ email này đã được liên kết với một tài khoản. '
-                    'Bạn có muốn đăng nhập hoặc khôi phục mật khẩu không?'),
+                'This email address is already linked to an account. '
+                    'Would you like to log in or recover your password?'),
             actions: <Widget>[
               TextButton(
-                child: const Text('Đăng nhập'),
+                child: const Text('Log In'),
                 onPressed: () {
                   Navigator.of(ctx).pop();
                   Navigator.of(context).pushReplacementNamed(LoginScreen.routeName);
                 },
               ),
               TextButton(
-                child: const Text('Quên mật khẩu?'),
+                child: const Text('Forgot Password?'),
                 onPressed: () {
                   Navigator.of(ctx).pop();
                   final userProfileProviderForDialog = Provider.of<UserProfileProvider>(context, listen: false);
@@ -162,13 +173,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi đăng ký: ${authProvider.error}'),
+            content: Text('Registration error: ${authProvider.error}'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
       }
     }
   }
+
   void _navigateToHome() {
     Navigator.of(context).pushReplacementNamed(LandingScreen.routeName);
   }
@@ -192,13 +204,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text('Đăng ký tài khoản', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontSize: 26, fontWeight: FontWeight.bold)),
+          // ================== THAY ĐỔI FONT ==================
+          Text(
+              'Register an Account',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                  fontFamily: 'Sixtyfour', // THAY ĐỔI
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold
+              )
+          ),
+          // ===================================================
           const SizedBox(height: 25),
           TextFormField(
             controller: _fullNameController,
-            decoration: const InputDecoration(labelText: 'Họ và Tên *', prefixIcon: Icon(Icons.person_outline)),
+            decoration: const InputDecoration(labelText: 'Full Name *', prefixIcon: Icon(Icons.person_outline)),
             onChanged: (value) { if (authProvider.error != null) authProvider.clearError(); },
-            validator: (value) => (value == null || value.trim().isEmpty) ? 'Vui lòng nhập họ và tên' : null,
+            validator: (value) => (value == null || value.trim().isEmpty) ? 'Please enter your full name' : null,
           ),
           const SizedBox(height: fieldVerticalSpacing),
           TextFormField(
@@ -207,9 +229,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             keyboardType: TextInputType.emailAddress,
             onChanged: (value) { if (authProvider.error != null) authProvider.clearError(); },
             validator: (value) {
-              if (value == null || value.trim().isEmpty) return 'Vui lòng nhập email';
+              if (value == null || value.trim().isEmpty) return 'Please enter your email';
               if (!RegExp(r"^[a-zA-Z0-9.a-zA-Z0-9.!#$%&'*+-/=?^_`{|}~]+@[a-zA-Z0-9]+\.[a-zA-Z]+").hasMatch(value.trim())) {
-                return 'Email không hợp lệ';
+                return 'Invalid email';
               }
               return null;
             },
@@ -217,36 +239,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
           const SizedBox(height: fieldVerticalSpacing),
           TextFormField(
             controller: _addressController,
-            decoration: const InputDecoration(labelText: 'Địa chỉ (Tùy chọn)', prefixIcon: Icon(Icons.home_outlined)),
+            decoration: const InputDecoration(labelText: 'Address (Optional)', prefixIcon: Icon(Icons.home_outlined)),
           ),
           const SizedBox(height: fieldVerticalSpacing),
           TextFormField(
             controller: _passwordController,
-            decoration: const InputDecoration(labelText: 'Mật khẩu *', prefixIcon: Icon(Icons.lock_outline)),
+            decoration: const InputDecoration(labelText: 'Password *', prefixIcon: Icon(Icons.lock_outline)),
             obscureText: true,
             onChanged: (value) { if (authProvider.error != null) authProvider.clearError(); },
             validator: (value) {
-              if (value == null || value.isEmpty) return 'Vui lòng nhập mật khẩu';
-              if (value.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự';
+              if (value == null || value.isEmpty) return 'Please enter a password';
+              if (value.length < 8) return 'Password must be at least 8 characters';
               return null;
             },
           ),
           const SizedBox(height: fieldVerticalSpacing),
           TextFormField(
             controller: _confirmPasswordController,
-            decoration: const InputDecoration(labelText: 'Xác nhận Mật khẩu *', prefixIcon: Icon(Icons.lock_reset_outlined)),
+            decoration: const InputDecoration(labelText: 'Confirm Password *', prefixIcon: Icon(Icons.lock_reset_outlined)),
             obscureText: true,
             onChanged: (value) { if (authProvider.error != null) authProvider.clearError(); },
             validator: (value) {
-              if (value == null || value.isEmpty) return 'Vui lòng xác nhận mật khẩu';
-              if (value != _passwordController.text) return 'Mật khẩu không khớp';
+              if (value == null || value.isEmpty) return 'Please confirm the password';
+              if (value != _passwordController.text) return 'Passwords do not match';
               return null;
             },
           ),
           const SizedBox(height: 10),
           Consumer<AuthProvider>(
             builder: (context, auth, child) {
-              if (auth.error != null && !auth.isLoading && !(auth.error!.toLowerCase().contains('user with the same email already exists') || auth.error!.toLowerCase().contains('a user with the same email already exists') || auth.error!.toLowerCase().contains('email có thể đã tồn tại')) ) {
+              if (auth.error != null && !auth.isLoading && !(auth.error!.toLowerCase().contains('user with the same email already exists') || auth.error!.toLowerCase().contains('a user with the same email already exists') || auth.error!.toLowerCase().contains('email may already exist')) ) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10.0, top: 5.0),
                   child: Text(
@@ -260,23 +282,62 @@ class _RegisterScreenState extends State<RegisterScreen> {
             },
           ),
           const SizedBox(height: 15),
+
+          // ========================================================
+          // THAY ĐỔI: Nút bấm với Gradient
+          // ========================================================
           ElevatedButton(
-            style: theme.elevatedButtonTheme.style?.copyWith(
-              minimumSize: MaterialStateProperty.all(const Size(double.infinity, 50)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              shadowColor: Colors.transparent,
+              padding: EdgeInsets.zero,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
+              minimumSize: const Size(double.infinity, 50), // Giữ nguyên Size
             ),
             onPressed: authProvider.isLoading ? null : () => _registerUser(context),
-            child: authProvider.isLoading
-                ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                : const Text('Đăng ký'),
+            child: Ink(
+              decoration: BoxDecoration(
+                // ================== THAY ĐỔI GRADIENT ==================
+                gradient: kPastelGradient, // SỬ DỤNG GRADIENT HỒNG/XANH
+                // ===================================================
+                borderRadius: BorderRadius.circular(50),
+              ),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 50.0), // Khớp với minimumSize
+                alignment: Alignment.center,
+                child: authProvider.isLoading
+                    ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    // ================== THAY ĐỔI MÀU LOADING ==================
+                    child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2.5)
+                  // ======================================================
+                )
+                    : const Text(
+                  'Register',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Caudex',
+                      fontSize: 14,
+                      // ================== THAY ĐỔI MÀU CHỮ ==================
+                      color: Colors.black // ĐỔI SANG ĐEN
+                    // ====================================================
+                  ),
+                ),
+              ),
+            ),
           ),
+          // ================== KẾT THÚC THAY ĐỔI ==================
+
           const SizedBox(height: 15),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text("Đã có tài khoản?", style: theme.textTheme.bodyMedium),
+              Text("Already have an account?", style: theme.textTheme.bodyMedium),
               TextButton(
                 onPressed: _navigateToLogin,
-                child: Text('Đăng nhập', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
+                child: Text('Log In', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -284,6 +345,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -293,14 +355,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     double maxFormWidth = isDesktopOrTablet ? 480 : screenWidth * 0.9;
 
     return Scaffold(
+      // ================== THAY ĐỔI NỀN ==================
+      backgroundColor: Colors.transparent,
+      // ==================================================
       appBar: FixedHeaderPart(
         mainAppBarContentHeight: _mainAppBarContentHeight,
         headerPaddingHorizontal: _headerPaddingHorizontal,
         headerPaddingVerticalSmall: _headerPaddingVerticalSmall,
         searchBarHeight: _searchBarHeight,
         onSwitchToLandingMode: _navigateToHome,
-        onCartPressed: () => Navigator.of(context).pushNamed(CartScreen.routeName),
         onSearchSubmitted: _handleSearchSubmitted,
+        onCategorySelected: (catId, catName) => _navigateToCategory(context, catId, catName),
+        selectedCategoryId: null,
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -310,15 +376,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 horizontal: isDesktopOrTablet ? 40.0 : 20.0,
                 vertical: 30.0
             ),
-            child: Card(
-              elevation: isDesktopOrTablet ? 8.0 : 4.0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
-              color: theme.cardTheme.color?.withOpacity(0.95),
-              child: Padding(
-                padding: EdgeInsets.all(isDesktopOrTablet ? 32.0 : 24.0),
-                child: _buildRegisterForm(theme, authProvider),
-              ),
+            // ========================================================
+            // THAY ĐỔI: Dùng BlurredContainer thay cho Card
+            // ========================================================
+            child: BlurredContainer(
+              borderRadius: BorderRadius.circular(16.0),
+              padding: EdgeInsets.all(isDesktopOrTablet ? 32.0 : 24.0),
+              child: _buildRegisterForm(theme, authProvider),
             ),
+            // ================== KẾT THÚC THAY ĐỔI ==================
           ),
         ),
       ),

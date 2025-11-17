@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:appwrite/models.dart' as aw_models;
 import 'package:final_project/services/appwrite_service.dart';
 import 'dart:developer' as developer;
+import 'dart:convert';
 
 class AdminUserManagementProvider with ChangeNotifier {
   final AppwriteService _appwriteService;
@@ -22,7 +23,7 @@ class AdminUserManagementProvider with ChangeNotifier {
   String? get error => _error;
 
   int _currentPage = 0;
-  final int _usersPerPage = 20; // Số lượng user mỗi lần fetch
+  final int _usersPerPage = 20;
 
   bool get hasMoreUsers => _users.length < _totalUsers;
 
@@ -37,43 +38,51 @@ class AdminUserManagementProvider with ChangeNotifier {
     }
 
     if (_isLoading && !refresh) return;
-    if (!hasMoreUsers && !refresh && _users.isNotEmpty && searchQuery == null) return; // Chỉ dừng nếu không có search và đã hết
+    if (!hasMoreUsers && !refresh && _users.isNotEmpty && searchQuery == null) return;
 
     _isLoading = true;
     _error = null;
-    if (_currentPage == 0 || refresh) { // Chỉ notify loading toàn trang nếu là lần đầu hoặc refresh
+    if (_currentPage == 0 || refresh) {
       notifyListeners();
     }
 
     try {
       final offset = _currentPage * _usersPerPage;
-      final Map<String, dynamic> result = await _appwriteService.adminListUsers(
-        offset: offset,
-        limit: _usersPerPage,
-        searchQuery: searchQuery,
+      final execution = await _appwriteService.callCloudFunction(
+          AppwriteService.YOUR_CONSOLIDATED_FUNCTION_ID,
+          'admin_listUsers',
+          {
+            'offset': offset,
+            'limit': _usersPerPage,
+            if (searchQuery != null && searchQuery.isNotEmpty) 'searchQuery': searchQuery,
+          }
       );
 
-      final List<dynamic> usersListRaw = result['users'] as List<dynamic>;
-      final List<aw_models.User> fetchedUsers = usersListRaw
-          .map((userData) => aw_models.User.fromMap(userData as Map<String, dynamic>))
-          .toList();
-      final int totalFetched = result['total'] as int;
+      final responseBody = jsonDecode(execution.responseBody);
 
-      if (refresh) {
-        _users = fetchedUsers;
+      if (responseBody['success'] == true && responseBody['data'] != null && responseBody['data']['users'] != null) {
+        final List<dynamic> usersListRaw = responseBody['data']['users'] as List<dynamic>;
+        final List<aw_models.User> fetchedUsers = usersListRaw
+            .map((userData) => aw_models.User.fromMap(userData as Map<String, dynamic>))
+            .toList();
+        final int totalFetched = responseBody['data']['total'] as int;
+
+        if (refresh) {
+          _users = fetchedUsers;
+        } else {
+          final existingUserIds = _users.map((u) => u.$id).toSet();
+          _users.addAll(fetchedUsers.where((u) => !existingUserIds.contains(u.$id)));
+        }
+        _totalUsers = totalFetched;
+        if (fetchedUsers.isNotEmpty || refresh) {
+          _currentPage++;
+        }
       } else {
-        // Tránh thêm trùng lặp nếu có
-        final existingUserIds = _users.map((u) => u.$id).toSet();
-        _users.addAll(fetchedUsers.where((u) => !existingUserIds.contains(u.$id)));
+        throw Exception(responseBody['error'] ?? 'Lỗi không xác định từ Cloud Function.');
       }
-      _totalUsers = totalFetched;
-      if (fetchedUsers.isNotEmpty || refresh) {
-        _currentPage++;
-      }
-
     } catch (e) {
-      _error = e.toString();
-      developer.log('Lỗi khi tải danh sách người dùng (admin): $_error', name: 'AdminUserManagementProvider');
+      _error = e.toString().replaceFirst('Exception: ', ''); // Loại bỏ "Exception: "
+      developer.log('Lỗi khi tải danh sách người dùng (admin CF): $_error', name: 'AdminUserManagementProvider');
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -85,45 +94,34 @@ class AdminUserManagementProvider with ChangeNotifier {
   }
 
   Future<bool> updateUserStatus(String userId, bool newStatus) async {
-    _error = null; // Clear previous error
-    // Không set isLoading ở đây vì đây là action trên từng item, không phải load cả list
-    // notifyListeners(); // Có thể không cần notify ngay
+    _error = null;
     try {
-      final success = await _appwriteService.adminUpdateUserStatus(userId, newStatus);
-      if (success) {
+      final execution = await _appwriteService.callCloudFunction(
+          AppwriteService.YOUR_CONSOLIDATED_FUNCTION_ID,
+          'admin_updateUserStatus',
+          {'targetUserId': userId, 'status': newStatus}
+      );
+
+      final responseBody = jsonDecode(execution.responseBody);
+
+      if (responseBody['success'] == true) {
         final userIndex = _users.indexWhere((user) => user.$id == userId);
         if (userIndex != -1) {
-          // Tạo một User object mới với status đã cập nhật
-          // Điều này quan trọng vì aw_models.User là immutable
           final oldUser = _users[userIndex];
-          _users[userIndex] = aw_models.User(
-            $id: oldUser.$id,
-            $createdAt: oldUser.$createdAt,
-            $updatedAt: DateTime.now().toIso8601String(), // Cập nhật thời gian
-            name: oldUser.name,
-            registration: oldUser.registration,
-            status: newStatus, // << Status mới
-            labels: oldUser.labels,
-            passwordUpdate: oldUser.passwordUpdate,
-            email: oldUser.email,
-            phone: oldUser.phone,
-            emailVerification: oldUser.emailVerification,
-            phoneVerification: oldUser.phoneVerification,
-            prefs: oldUser.prefs,
-            accessedAt: oldUser.accessedAt,
-            mfa: oldUser.mfa,
-            targets: oldUser.targets,
-          );
+          _users[userIndex] = aw_models.User.fromMap({
+            ...oldUser.toMap(),
+            'status': newStatus,
+            '\$updatedAt': DateTime.now().toIso8601String(),
+          });
           notifyListeners();
         }
+        return true;
       } else {
-        _error = "Không thể cập nhật trạng thái người dùng.";
-        notifyListeners();
+        throw Exception(responseBody['error'] ?? 'Lỗi không xác định từ Cloud Function.');
       }
-      return success;
     } catch (e) {
-      _error = e.toString();
-      developer.log('Lỗi khi cập nhật trạng thái người dùng (admin): $_error', name: 'AdminUserManagementProvider');
+      _error = e.toString().replaceFirst('Exception: ', '');
+      developer.log('Lỗi cập nhật trạng thái (admin CF): $_error', name: 'AdminUserManagementProvider');
       notifyListeners();
       return false;
     }
@@ -133,57 +131,43 @@ class AdminUserManagementProvider with ChangeNotifier {
     required String userId,
     String? newName,
     String? newEmail,
-    // bool? newEmailVerification, // Việc verify email thường do user tự làm
     String? newPhone,
-    // bool? newPhoneVerification, // Tương tự
     Map<String, dynamic>? newPrefs,
     List<String>? newLabels,
   }) async {
     _error = null;
+    notifyListeners();
+
     try {
-      final success = await _appwriteService.adminUpdateUserInfo(
-        userId: userId,
-        newName: newName,
-        newEmail: newEmail,
-        // newEmailVerification: newEmailVerification, // Bỏ qua nếu Appwrite function không xử lý
-        newPhone: newPhone,
-        // newPhoneVerification: newPhoneVerification, // Bỏ qua
-        newPrefs: newPrefs,
-        newLabels: newLabels,
+      final Map<String, dynamic> payload = {'targetUserId': userId};
+      if (newName != null) payload['newName'] = newName;
+      if (newEmail != null) payload['newEmail'] = newEmail;
+      if (newPhone != null) payload['newPhone'] = newPhone;
+      if (newLabels != null) payload['newLabels'] = newLabels;
+
+      final execution = await _appwriteService.callCloudFunction(
+          AppwriteService.YOUR_CONSOLIDATED_FUNCTION_ID,
+          'admin_updateUserDetails',
+          payload
       );
 
-      if (success) {
+      final responseBody = jsonDecode(execution.responseBody);
+
+      if (responseBody['success'] == true) {
         final userIndex = _users.indexWhere((user) => user.$id == userId);
         if (userIndex != -1) {
-          final oldUser = _users[userIndex];
-          _users[userIndex] = aw_models.User(
-            $id: oldUser.$id,
-            $createdAt: oldUser.$createdAt,
-            $updatedAt: DateTime.now().toIso8601String(),
-            name: newName ?? oldUser.name,
-            registration: oldUser.registration,
-            status: oldUser.status,
-            labels: newLabels ?? oldUser.labels,
-            passwordUpdate: oldUser.passwordUpdate,
-            email: newEmail ?? oldUser.email,
-            phone: newPhone ?? oldUser.phone,
-            emailVerification: oldUser.emailVerification, // Giữ nguyên nếu không có logic cập nhật từ admin
-            phoneVerification: oldUser.phoneVerification, // Giữ nguyên
-            prefs: newPrefs != null ? aw_models.Preferences(data: newPrefs) : oldUser.prefs,
-            accessedAt: oldUser.accessedAt,
-            mfa: oldUser.mfa,
-            targets: oldUser.targets,
-          );
+          if (responseBody['data'] != null && responseBody['data']['user'] != null) {
+            _users[userIndex] = aw_models.User.fromMap(responseBody['data']['user'] as Map<String, dynamic>);
+          }
           notifyListeners();
         }
+        return true;
       } else {
-        _error = "Không thể cập nhật thông tin người dùng.";
-        notifyListeners();
+        throw Exception(responseBody['error'] ?? 'Lỗi không xác định từ Cloud Function.');
       }
-      return success;
     } catch (e) {
-      _error = e.toString();
-      developer.log('Lỗi khi cập nhật thông tin người dùng (admin): $_error', name: 'AdminUserManagementProvider');
+      _error = e.toString().replaceFirst('Exception: ', ''); // Hiển thị lỗi thân thiện hơn
+      developer.log('Lỗi cập nhật thông tin (admin CF): $_error', name: 'AdminUserManagementProvider');
       notifyListeners();
       return false;
     }

@@ -45,11 +45,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   XFile? _pickedMainImageFile;
   List<XFile> _pickedMoreImageFiles = [];
 
-  String? _currentMainImageSourceForDisplay; // Có thể là File ID hoặc URL đầy đủ
-  List<String> _currentMoreImageSourcesForDisplay = []; // List các File ID hoặc URL
+  String? _currentMainImageSourceForDisplay; // Could be File ID or full URL
+  List<String> _currentMoreImageSourcesForDisplay = []; // List of File IDs or URLs
 
   bool _isLoading = false;
-  final double _maxFormWidth = 600.0; // Chiều rộng tối đa cho form
+  final double _maxFormWidth = 600.0; // Maximum width for the form
 
   @override
   void initState() {
@@ -86,8 +86,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     _variantsController.text = product.variants.join(', ');
     _productGroupIdController.text = product.productGroupId ?? '';
 
-    _currentMainImageSourceForDisplay = product.imageUrl; // Đây có thể là File ID hoặc URL
-    _currentMoreImageSourcesForDisplay = List.from(product.moreImageUrls); // List File ID hoặc URL
+    _currentMainImageSourceForDisplay = product.imageUrl; // Could be File ID or URL
+    _currentMoreImageSourcesForDisplay = List.from(product.moreImageUrls); // List of File IDs or URLs
   }
 
   @override
@@ -121,7 +121,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       if (currentTotalMoreImages >= 5) {
         if(mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Bạn chỉ có thể thêm tối đa 5 ảnh phụ.'), backgroundColor: Colors.orange)
+              const SnackBar(content: Text('You can only add up to 5 additional images.'), backgroundColor: Colors.orange)
           );
         }
         return;
@@ -133,7 +133,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           _pickedMoreImageFiles.addAll(images.take(canAdd));
           if (images.length > canAdd && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Đã đạt giới hạn 5 ảnh phụ. Chỉ ${images.take(canAdd).length} ảnh được thêm.'), backgroundColor: Colors.orange)
+                SnackBar(content: Text('Reached the limit of 5 additional images. Only ${images.take(canAdd).length} images were added.'), backgroundColor: Colors.orange)
             );
           }
         });
@@ -157,37 +157,37 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     if (_selectedCategoryId == null || _selectedCategoryId!.isEmpty) {
       if (!currentContext.mounted) return;
       ScaffoldMessenger.of(currentContext).showSnackBar(
-          const SnackBar(content: Text('Vui lòng chọn danh mục cho sản phẩm.'), backgroundColor: Colors.orangeAccent)
+          const SnackBar(content: Text('Please select a category for the product.'), backgroundColor: Colors.orangeAccent)
       );
       return;
     }
 
     setState(() { _isLoading = true; });
 
-    String? finalMainImageSource = _currentMainImageSourceForDisplay; // Giữ lại URL/FileID cũ
+    String? finalMainImageSource = _currentMainImageSourceForDisplay; // Keep the old URL/FileID
 
-    // 1. Upload ảnh chính mới (nếu có) và lấy File ID
+    // 1. Upload new main image (if any) and get File ID
     if (_pickedMainImageFile != null) {
       final uploadedFileId = await _productProvider.uploadProductImage(_pickedMainImageFile!);
       if (uploadedFileId == null) {
         setState(() { _isLoading = false; });
         if (!currentContext.mounted) return;
         ScaffoldMessenger.of(currentContext).showSnackBar(
-            const SnackBar(content: Text('Lỗi tải ảnh chính lên. Vui lòng thử lại.'), backgroundColor: Colors.red)
+            const SnackBar(content: Text('Error uploading main image. Please try again.'), backgroundColor: Colors.red)
         );
         return;
       }
-      // Nếu đang sửa và ảnh cũ là File ID (không phải URL), thì xóa ảnh cũ khỏi Storage
+      // If editing and the old image is a File ID (not a URL), delete the old image from Storage
       if (_isEditing &&
           _currentMainImageSourceForDisplay != null &&
           _currentMainImageSourceForDisplay!.isNotEmpty &&
           !(_currentMainImageSourceForDisplay!.startsWith('http://') || _currentMainImageSourceForDisplay!.startsWith('https://'))) {
         await _productProvider.deleteProductImage(_currentMainImageSourceForDisplay!);
       }
-      finalMainImageSource = uploadedFileId; // Lưu File ID mới
+      finalMainImageSource = uploadedFileId; // Save the new File ID
     }
 
-    // 2. Xử lý ảnh phụ
+    // 2. Handle additional images
     List<String> finalMoreImageSources = List.from(_currentMoreImageSourcesForDisplay);
     List<String> newUploadedFileIds = [];
 
@@ -196,18 +196,18 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       if (uploadedFileId != null) {
         newUploadedFileIds.add(uploadedFileId);
       } else {
-        developer.log("Lỗi tải 1 ảnh phụ, bỏ qua ảnh này: ${xfile.name}", name: "AddEditProduct");
+        developer.log("Error uploading one additional image, skipping this image: ${xfile.name}", name: "AddEditProduct");
       }
     }
     finalMoreImageSources.addAll(newUploadedFileIds);
     finalMoreImageSources = finalMoreImageSources.toSet().toList();
 
-    // Xóa các ảnh phụ cũ (nếu là File ID) đã bị người dùng loại bỏ
+    // Delete old additional images (if they are File IDs) that were removed by the user
     if (_isEditing && widget.productToEdit != null) {
       List<String> initialMoreSources = widget.productToEdit!.moreImageUrls;
       for(String oldSource in initialMoreSources) {
         if (!finalMoreImageSources.contains(oldSource) && !(oldSource.startsWith('http://') || oldSource.startsWith('https://'))) {
-          // Chỉ xóa nếu oldSource là File ID và không còn trong danh sách cuối cùng
+          // Only delete if oldSource is a File ID and is no longer in the final list
           await _productProvider.deleteProductImage(oldSource);
         }
       }
@@ -229,12 +229,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       'discountTag': (discountPercent > 0 && _discountTagController.text.trim().isNotEmpty) ? _discountTagController.text.trim() : null,
       'isNew': _isNew,
       'isBestSeller': _isBestSeller,
-      'imageUrl': finalMainImageSource, // Có thể là File ID hoặc URL đầy đủ
-      'moreImageUrls': finalMoreImageSources, // List các File ID hoặc URL
+      'imageUrl': finalMainImageSource, // Could be File ID or full URL
+      'moreImageUrls': finalMoreImageSources, // List of File IDs or URLs
       'rating': widget.productToEdit?.rating ?? 0.0,
       'variants': variantsList,
       'productGroupId': _productGroupIdController.text.trim().isNotEmpty ? _productGroupIdController.text.trim() : null,
-      // 'isPromotional' sẽ được service tự động set
+      // 'isPromotional' will be automatically set by the service
     };
 
     bool success;
@@ -250,8 +250,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     ScaffoldMessenger.of(currentContext).showSnackBar(
       SnackBar(
         content: Text(success
-            ? 'Sản phẩm đã được ${ _isEditing ? "cập nhật" : "thêm"} thành công!'
-            : 'Lỗi: ${_productProvider.productError ?? "Không thể lưu sản phẩm"}'),
+            ? 'Product has been ${_isEditing ? "updated" : "added"} successfully!'
+            : 'Error: ${_productProvider.productError ?? "Unable to save product"}'),
         backgroundColor: success ? Colors.green : Theme.of(currentContext).colorScheme.error,
       ),
     );
@@ -296,12 +296,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Sửa Sản Phẩm' : 'Thêm Sản Phẩm Mới', style: theme.appBarTheme.titleTextStyle),
+        title: Text(_isEditing ? 'Edit Product' : 'Add New Product', style: theme.appBarTheme.titleTextStyle),
         actions: [
           IconButton(
             icon: const Icon(Icons.save_outlined),
             onPressed: _isLoading ? null : _saveProduct,
-            tooltip: 'Lưu Sản Phẩm',
+            tooltip: 'Save Product',
           )
         ],
       ),
@@ -309,7 +309,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Center( // Center Form
         child: Container(
-          constraints: BoxConstraints(maxWidth: _maxFormWidth), // Giới hạn chiều rộng Form
+          constraints: BoxConstraints(maxWidth: _maxFormWidth), // Limit Form width
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
             child: Form(
@@ -319,14 +319,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 children: <Widget>[
                   TextFormField(
                     controller: _appProductIdController,
-                    decoration: const InputDecoration(labelText: 'Mã Sản Phẩm (App ID) *', helperText: "Ví dụ: SP001, LAP002. Tự sinh nếu trống khi thêm mới."),
-                    validator: (value) => (value == null || value.trim().isEmpty) ? 'Mã sản phẩm không được trống' : null,
+                    decoration: const InputDecoration(labelText: 'Product Code (App ID) *', helperText: "Example: SP001, LAP002. Auto-generated if empty when adding new."),
+                    validator: (value) => (value == null || value.trim().isEmpty) ? 'Product code cannot be empty' : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _nameController,
-                    decoration: const InputDecoration(labelText: 'Tên Sản Phẩm *'),
-                    validator: (value) => (value == null || value.trim().isEmpty) ? 'Tên sản phẩm không được trống' : null,
+                    decoration: const InputDecoration(labelText: 'Product Name *'),
+                    validator: (value) => (value == null || value.trim().isEmpty) ? 'Product name cannot be empty' : null,
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -334,13 +334,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       Expanded(
                         child: TextFormField(
                           controller: _priceController,
-                          decoration: const InputDecoration(labelText: 'Giá (VNĐ) *', prefixIcon: Icon(Icons.attach_money)),
+                          decoration: const InputDecoration(labelText: 'Price (VND) *', prefixIcon: Icon(Icons.attach_money)),
                           keyboardType: const TextInputType.numberWithOptions(decimal: false),
                           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                           validator: (value) {
-                            if (value == null || value.trim().isEmpty) return 'Giá không được trống';
-                            if (double.tryParse(value.trim()) == null) return 'Giá không hợp lệ';
-                            if (double.parse(value.trim()) < 0) return 'Giá không thể âm';
+                            if (value == null || value.trim().isEmpty) return 'Price cannot be empty';
+                            if (double.tryParse(value.trim()) == null) return 'Invalid price';
+                            if (double.parse(value.trim()) < 0) return 'Price cannot be negative';
                             return null;
                           },
                         ),
@@ -349,13 +349,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       Expanded(
                         child: TextFormField(
                           controller: _inventoryController,
-                          decoration: const InputDecoration(labelText: 'Tồn Kho *', prefixIcon: Icon(Icons.inventory_2_outlined)),
+                          decoration: const InputDecoration(labelText: 'Stock *', prefixIcon: Icon(Icons.inventory_2_outlined)),
                           keyboardType: TextInputType.number,
                           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                           validator: (value) {
-                            if (value == null || value.trim().isEmpty) return 'Số lượng tồn kho không được trống';
-                            if (int.tryParse(value.trim()) == null) return 'Số lượng không hợp lệ';
-                            if (int.parse(value.trim()) < 0) return 'Số lượng không thể âm';
+                            if (value == null || value.trim().isEmpty) return 'Stock quantity cannot be empty';
+                            if (int.tryParse(value.trim()) == null) return 'Invalid quantity';
+                            if (int.parse(value.trim()) < 0) return 'Quantity cannot be negative';
                             return null;
                           },
                         ),
@@ -369,15 +369,15 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                           return const Center(child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)));
                         }
                         if (catProvider.categoryError != null && catProvider.categories.isEmpty) {
-                          return Text("Lỗi tải danh mục: ${catProvider.categoryError}");
+                          return Text("Error loading categories: ${catProvider.categoryError}");
                         }
                         if (catProvider.categories.isEmpty) {
-                          return const Text("Chưa có danh mục nào. Vui lòng thêm danh mục trước.");
+                          return const Text("No categories available. Please add categories first.");
                         }
                         return DropdownButtonFormField<String>(
                           value: _selectedCategoryId,
-                          decoration: const InputDecoration(labelText: 'Danh Mục *', border: OutlineInputBorder()),
-                          hint: const Text('Chọn danh mục'),
+                          decoration: const InputDecoration(labelText: 'Category *', border: OutlineInputBorder()),
+                          hint: const Text('Select category'),
                           items: catProvider.categories.map((AppwriteCategory category) {
                             return DropdownMenuItem<String>(
                               value: category.categoryId,
@@ -389,51 +389,51 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                               _selectedCategoryId = value;
                             });
                           },
-                          validator: (value) => (value == null || value.isEmpty) ? 'Vui lòng chọn danh mục' : null,
+                          validator: (value) => (value == null || value.isEmpty) ? 'Please select a category' : null,
                         );
                       }
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _brandController,
-                    decoration: const InputDecoration(labelText: 'Thương Hiệu (tùy chọn)'),
+                    decoration: const InputDecoration(labelText: 'Brand (optional)'),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _productGroupIdController,
-                    decoration: const InputDecoration(labelText: 'Mã Nhóm Sản Phẩm (Product Group ID - tùy chọn)', helperText: "Dùng để nhóm các biến thể. Ví dụ: 'iphone_15_pro'"),
+                    decoration: const InputDecoration(labelText: 'Product Group ID (optional)', helperText: "Used to group variants. Example: 'iphone_15_pro'"),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _variantsController,
-                    decoration: const InputDecoration(labelText: 'Các Biến Thể (tùy chọn)', helperText: "Nhập các biến thể, cách nhau bởi dấu phẩy. Ví dụ: Đỏ, Xanh, Vàng Lớn"),
+                    decoration: const InputDecoration(labelText: 'Variants (optional)', helperText: "Enter variants, separated by commas. Example: Red, Blue, Large Yellow"),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _shortDescriptionController,
-                    decoration: const InputDecoration(labelText: 'Mô Tả Ngắn (tùy chọn)'),
+                    decoration: const InputDecoration(labelText: 'Short Description (optional)'),
                     maxLines: 2,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _detailedDescriptionController,
-                    decoration: const InputDecoration(labelText: 'Mô Tả Chi Tiết *', alignLabelWithHint: true),
+                    decoration: const InputDecoration(labelText: 'Detailed Description *', alignLabelWithHint: true),
                     maxLines: 5,
-                    validator: (value) => (value == null || value.trim().isEmpty) ? 'Mô tả chi tiết không được trống' : null,
+                    validator: (value) => (value == null || value.trim().isEmpty) ? 'Detailed description cannot be empty' : null,
                   ),
                   const SizedBox(height: 20),
-                  Text("Ảnh Chính Sản Phẩm:", style: theme.textTheme.titleSmall),
+                  Text("Main Product Image:", style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       _pickedMainImageFile != null
-                          ? _buildImagePreview(_pickedMainImageFile!.path, isMain: true) // XFile.path là URL trên web
+                          ? _buildImagePreview(_pickedMainImageFile!.path, isMain: true) // XFile.path is URL on web
                           : _buildImagePreview(_currentMainImageSourceForDisplay, isMain: true),
                       const SizedBox(width: 16),
                       ElevatedButton.icon(
                         icon: const Icon(Icons.image_search, size: 18),
-                        label: Text(_pickedMainImageFile != null || (_currentMainImageSourceForDisplay != null && _currentMainImageSourceForDisplay!.isNotEmpty) ? 'Thay Ảnh' : 'Chọn Ảnh Chính'),
+                        label: Text(_pickedMainImageFile != null || (_currentMainImageSourceForDisplay != null && _currentMainImageSourceForDisplay!.isNotEmpty) ? 'Change Image' : 'Select Main Image'),
                         onPressed: () => _pickImage(true),
                         style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
                       ),
@@ -441,7 +441,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   ),
 
                   const SizedBox(height: 20),
-                  Text("Ảnh Phụ (tối đa 5):", style: theme.textTheme.titleSmall),
+                  Text("Additional Images (up to 5):", style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 10.0,
@@ -457,7 +457,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       ..._pickedMoreImageFiles.map((xfile) => Stack(
                         alignment: Alignment.topRight,
                         children: [
-                          _buildImagePreview(xfile.path), // XFile.path là URL trên web
+                          _buildImagePreview(xfile.path), // XFile.path is URL on web
                           InkWell(onTap: () => _removeMoreImage(xfile), child: Container(padding: const EdgeInsets.all(2), decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.close, color: Colors.white, size: 14))),
                         ],
                       )),
@@ -478,26 +478,26 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   ),
 
                   const SizedBox(height: 24),
-                  Text("Cài đặt hiển thị:", style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text("Display Settings:", style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                   SwitchListTile(
-                    title: const Text('Sản phẩm mới (Is New)'),
+                    title: const Text('New Product (Is New)'),
                     value: _isNew,
                     onChanged: (bool value) => setState(() => _isNew = value),
                     dense: true, contentPadding: EdgeInsets.zero,
                     activeColor: theme.colorScheme.primary,
                   ),
                   SwitchListTile(
-                    title: const Text('Sản phẩm bán chạy (Is Best Seller)'),
+                    title: const Text('Best Seller Product (Is Best Seller)'),
                     value: _isBestSeller,
                     onChanged: (bool value) => setState(() => _isBestSeller = value),
                     dense: true, contentPadding: EdgeInsets.zero,
                     activeColor: theme.colorScheme.primary,
                   ),
                   const SizedBox(height: 16),
-                  Text("Khuyến Mãi:", style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text("Promotion:", style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                   SwitchListTile(
-                    title: const Text('Sản phẩm khuyến mãi'),
-                    subtitle: const Text('Bật để cấu hình % giảm giá (tối đa 50%)'),
+                    title: const Text('Promotional Product'),
+                    subtitle: const Text('Enable to configure discount percentage (up to 50%)'),
                     value: _isPromotionalProduct,
                     onChanged: (bool value) {
                       setState(() {
@@ -506,9 +506,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                           _discountPercentageController.text = '0';
                           _discountTagController.clear();
                         } else {
-                          // Nếu bật KM và % đang là 0, có thể gợi ý nhập
+                          // If promotion is enabled and percentage is 0, may suggest input
                           if (_discountPercentageController.text == '0' || _discountPercentageController.text.isEmpty) {
-                            // _discountPercentageController.text = ''; // Hoặc để trống cho user nhập
+                            // _discountPercentageController.text = ''; // Or leave blank for user input
                           }
                         }
                       });
@@ -522,7 +522,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       child: TextFormField(
                         controller: _discountPercentageController,
                         decoration: const InputDecoration(
-                            labelText: 'Phần Trăm Giảm Giá (%) *',
+                            labelText: 'Discount Percentage (%) *',
                             hintText: '0 - 50',
                             prefixIcon: Icon(Icons.percent_outlined, size: 20)
                         ),
@@ -530,10 +530,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                         validator: (value) {
                           if (!_isPromotionalProduct) return null;
-                          if (value == null || value.trim().isEmpty) return 'Nhập % giảm giá';
+                          if (value == null || value.trim().isEmpty) return 'Enter discount percentage';
                           final p = double.tryParse(value.trim());
-                          if (p == null) return 'Phần trăm không hợp lệ';
-                          if (p <= 0 || p > 50) return 'Giảm giá từ trên 0% đến 50%';
+                          if (p == null) return 'Invalid percentage';
+                          if (p <= 0 || p > 50) return 'Discount must be greater than 0% and up to 50%';
                           return null;
                         },
                       ),
@@ -543,10 +543,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       child: TextFormField(
                         controller: _discountTagController,
                         decoration: const InputDecoration(
-                          labelText: 'Nhãn Giảm Giá (hiển thị ngoài danh sách SP)',
-                          hintText: 'Ví dụ: Giảm 20%, Deal Hot (Tối đa 15 ký tự)',
+                          labelText: 'Discount Tag (displayed on product list)',
+                          hintText: 'Example: 20% Off, Hot Deal (Max 15 characters)',
                         ),
-                        maxLength: 15, // Giới hạn ký tự cho tag
+                        maxLength: 15, // Limit characters for tag
                       ),
                     ),
                   ],
@@ -554,7 +554,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   Center(
                     child: ElevatedButton.icon(
                       icon: _isLoading ? const SizedBox(width:18, height:18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.save_alt_outlined),
-                      label: Text(_isEditing ? 'Lưu Thay Đổi' : 'Thêm Sản Phẩm'),
+                      label: Text(_isEditing ? 'Save Changes' : 'Add Product'),
                       onPressed: _isLoading ? null : _saveProduct,
                       style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15)),
                     ),

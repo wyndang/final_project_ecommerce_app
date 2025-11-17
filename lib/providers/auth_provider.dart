@@ -2,20 +2,20 @@
 import 'package:flutter/material.dart';
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as aw_models;
-import 'package:final_project/main.dart'; // Để truy cập 'teams' instance (cần khởi tạo teams trong main.dart)
-
-// THAY 'your_actual_admin_team_id' BẰNG TEAM ID THỰC TẾ CỦA BẠN TỪ APPWRITE CONSOLE
-const String TEAM_ID_ADMINS = 'admin';
+import 'dart:developer' as developer;
+import 'dart:convert'; // <-- THÊM IMPORT NÀY
+import 'package:final_project/main.dart' as main_app; // <-- THÊM IMPORT NÀY
+import 'package:appwrite/enums.dart'; // <-- #### SỬA LỖI: THÊM IMPORT NÀY ####
 
 class AuthProvider with ChangeNotifier {
   final Account _account;
-  final Teams _teams;
+  final Functions _functions; // <-- THÊM DÒNG NÀY
 
   aw_models.User? _currentUser;
   bool _isLoading = false;
   String? _error;
   bool _isAdmin = false;
-  bool _isInAdminView = false; // Theo dõi admin đang ở view nào
+  bool _isInAdminView = false;
 
   aw_models.User? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
@@ -24,7 +24,8 @@ class AuthProvider with ChangeNotifier {
   bool get isAdmin => _isAdmin;
   bool get isInAdminView => _isInAdminView;
 
-  AuthProvider(this._account, this._teams) {
+  // Sửa constructor: Thêm Functions
+  AuthProvider(this._account, this._functions) { // <-- SỬA DÒNG NÀY
     _checkCurrentUser();
   }
 
@@ -34,8 +35,8 @@ class AuthProvider with ChangeNotifier {
     try {
       _currentUser = await _account.get();
       if (_currentUser != null) {
-        await _checkAdminStatus();
-        // Không tự động chuyển sang admin view ở đây, để cho LoginScreen hoặc AdminLayoutScreen quyết định
+        _isAdmin = _currentUser!.labels.contains('admin');
+        developer.log("Current user: ${_currentUser!.email}, isAdmin (via label 'admin'): $_isAdmin");
       } else {
         _isAdmin = false;
         _isInAdminView = false;
@@ -44,11 +45,11 @@ class AuthProvider with ChangeNotifier {
       _currentUser = null;
       _isAdmin = false;
       _isInAdminView = false;
-      if (e.code != 401 && e.code != 404) { // Bỏ qua lỗi 404 cho team nếu user chưa đăng nhập
-        print("AuthProvider _checkCurrentUser AppwriteException: ${e.code} - ${e.message}");
+      if (e.code != 401) {
+        developer.log("AuthProvider _checkCurrentUser AppwriteException: ${e.code} - ${e.message}", name: "AuthProvider.Error");
       }
     } catch (e) {
-      print("AuthProvider _checkCurrentUser Unexpected error: $e");
+      developer.log("AuthProvider _checkCurrentUser Unexpected error: $e", name: "AuthProvider.Error");
       _currentUser = null;
       _isAdmin = false;
       _isInAdminView = false;
@@ -56,27 +57,7 @@ class AuthProvider with ChangeNotifier {
     _setLoading(false);
   }
 
-  Future<void> _checkAdminStatus() async {
-    if (_currentUser == null) {
-      _isAdmin = false;
-      // Không cần notify ở đây vì _checkCurrentUser sẽ handle
-      return;
-    }
-    try {
-      final teamList = await _teams.listMemberships(
-          teamId: TEAM_ID_ADMINS,
-          queries: [Query.equal('userId', _currentUser!.$id), Query.limit(1)]
-      );
-      _isAdmin = teamList.memberships.isNotEmpty;
-    } on AppwriteException catch (e) {
-      print("AuthProvider _checkAdminStatus AppwriteException (Team ID: $TEAM_ID_ADMINS): ${e.code} - ${e.message}");
-      _isAdmin = false;
-    } catch (e) {
-      print("AuthProvider _checkAdminStatus Unexpected error: $e");
-      _isAdmin = false;
-    }
-  }
-
+  // ... (Các hàm _checkAdminStatusViaFunction, switchToAdminView, switchToUserView, refreshCurrentUser giữ nguyên) ...
   void switchToAdminView() {
     if (isAdmin && !_isInAdminView) {
       _isInAdminView = true;
@@ -92,18 +73,18 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> refreshCurrentUser() async {
-    // Không set _isLoading = true ở đây để tránh nhấp nháy không cần thiết
     try {
       _currentUser = await _account.get();
       if (_currentUser != null) {
-        await _checkAdminStatus();
+        _isAdmin = _currentUser!.labels.contains('admin');
+        developer.log("Refreshed user: ${_currentUser!.email}, isAdmin (via label 'admin'): $_isAdmin");
       } else {
         _isAdmin = false;
-        _isInAdminView = false; // Reset khi user là null
+        _isInAdminView = false;
       }
       notifyListeners();
     } on AppwriteException catch (e) {
-      print("AuthProvider: Error refreshing current user: ${e.message}");
+      developer.log("AuthProvider: Error refreshing current user: ${e.message}", name: "AuthProvider.Error");
       if (e.code == 401) {
         _currentUser = null;
         _isAdmin = false;
@@ -111,11 +92,11 @@ class AuthProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      print("AuthProvider: Unexpected error refreshing user: $e");
+      developer.log("AuthProvider: Unexpected error refreshing user: $e", name: "AuthProvider.Error");
       _currentUser = null;
       _isAdmin = false;
       _isInAdminView = false;
-      notifyListeners(); // Thông báo để UI cập nhật
+      notifyListeners();
     }
   }
 
@@ -145,7 +126,7 @@ class AuthProvider with ChangeNotifier {
   }) async {
     _setLoading(true);
     _setError(null);
-    _isInAdminView = false; // User mới đăng ký không ở admin view
+    _isInAdminView = false;
     try {
       await _account.create(
         userId: ID.unique(),
@@ -153,13 +134,20 @@ class AuthProvider with ChangeNotifier {
         password: password,
         name: name,
       );
+      // Sau khi tạo tài khoản, đăng nhập luôn
       await _account.createEmailPasswordSession(
         email: email,
         password: password,
       );
       _currentUser = await _account.get();
       if (_currentUser != null) {
-        await _checkAdminStatus(); // Admin status sẽ là false cho user mới
+        _isAdmin = _currentUser!.labels.contains('admin');
+        developer.log("Registered and logged in user: ${_currentUser!.email}, isAdmin: $_isAdmin");
+
+        // === GỌI FUNCTION DI TRÚ ===
+        _triggerGuestBookingMigration(); // Không cần await
+        // ===========================
+
       } else {
         _isAdmin = false;
       }
@@ -170,15 +158,56 @@ class AuthProvider with ChangeNotifier {
       _isAdmin = false;
       _setError(e.message ?? "Đăng ký thất bại. Email có thể đã tồn tại hoặc mật khẩu không đủ mạnh.");
       _setLoading(false);
+      developer.log("AuthProvider register AppwriteException: ${e.code} - ${e.message}", name: "AuthProvider.Error");
       return false;
     } catch (e) {
       _currentUser = null;
       _isAdmin = false;
       _setError("Lỗi không mong muốn khi đăng ký: ${e.toString()}");
       _setLoading(false);
+      developer.log("AuthProvider register Unexpected error: $e", name: "AuthProvider.Error");
       return false;
     }
   }
+
+  // === THÊM HÀM MỚI NÀY ===
+  Future<void> _triggerGuestBookingMigration() async {
+    if (!isLoggedIn || _currentUser == null) return;
+
+    developer.log("Triggering guest booking migration for ${_currentUser!.email}...", name: "AuthProvider.Migration");
+
+    try {
+      final payload = {
+        "action": "migrateGuestBookings"
+      };
+
+      // Giả sử ID function được định nghĩa trong main.dart
+      final result = await _functions.createExecution(
+        // SỬA LỖI: Dùng đúng tên biến function ID từ main.dart
+        functionId: main_app.YOUR_MIGRATE_GUEST_ORDERS_FUNCTION_ID,
+        body: jsonEncode(payload),
+        method: ExecutionMethod.pOST,
+      );
+
+      // SỬA LỖI: Dùng responseStatusCode thay vì statusCode
+      if (result.responseStatusCode == 200) {
+        final responseBody = jsonDecode(result.responseBody);
+        if (responseBody['success'] == true) {
+          developer.log("Guest booking migration successful: ${result.responseBody}", name: "AuthProvider.Migration");
+        } else {
+          developer.log("Migration function returned success=false: ${responseBody['error']}", name: "AuthProvider.Migration.Warning");
+        }
+      } else {
+        // SỬA LỖI: Dùng responseStatusCode thay vì statusCode
+        developer.log("Migration function call failed: ${result.responseStatusCode} - ${result.responseBody}", name: "AuthProvider.Migration.Error");
+      }
+    } on AppwriteException catch (e) {
+      developer.log("AppwriteException during migration call: ${e.message}", name: "AuthProvider.Migration.Error");
+    } catch (e) {
+      developer.log("Unexpected error during migration call: $e", name: "AuthProvider.Migration.Error");
+    }
+  }
+  // === KẾT THÚC HÀM MỚI ===
 
   Future<bool> login({
     required String email,
@@ -186,15 +215,16 @@ class AuthProvider with ChangeNotifier {
   }) async {
     _setLoading(true);
     _setError(null);
-    _isInAdminView = false; // Reset khi login, AdminLayoutScreen sẽ set lại nếu cần
+    _isInAdminView = false;
 
+    // Xóa session cũ nếu có
     if (isLoggedIn) {
       try {
         await _account.deleteSession(sessionId: 'current');
         _currentUser = null;
         _isAdmin = false;
       } catch (e) {
-        print("AuthProvider: Error deleting existing session - $e. Proceeding with login attempt.");
+        developer.log("AuthProvider: Error deleting existing session - $e. Proceeding with login attempt.", name: "AuthProvider.Warning");
         _currentUser = null;
         _isAdmin = false;
       }
@@ -207,7 +237,8 @@ class AuthProvider with ChangeNotifier {
       );
       _currentUser = await _account.get();
       if (_currentUser != null) {
-        await _checkAdminStatus();
+        _isAdmin = _currentUser!.labels.contains('admin');
+        developer.log("Logged in user: ${_currentUser!.email}, isAdmin: $_isAdmin");
       } else {
         _isAdmin = false;
       }
@@ -224,12 +255,14 @@ class AuthProvider with ChangeNotifier {
         _setError(e.message ?? "Đăng nhập thất bại.");
       }
       _setLoading(false);
+      developer.log("AuthProvider login AppwriteException: ${e.code} - ${e.message}", name: "AuthProvider.Error");
       return false;
     } catch (e) {
       _currentUser = null;
       _isAdmin = false;
       _setError("Lỗi không mong muốn khi đăng nhập: ${e.toString()}");
       _setLoading(false);
+      developer.log("AuthProvider login Unexpected error: $e", name: "AuthProvider.Error");
       return false;
     }
   }
@@ -243,15 +276,15 @@ class AuthProvider with ChangeNotifier {
       }
     } on AppwriteException catch (e) {
       _setError(e.message ?? "Đăng xuất thất bại.");
-      print("AuthProvider Logout AppwriteException: ${e.code} - ${e.message}");
+      developer.log("AuthProvider Logout AppwriteException: ${e.code} - ${e.message}", name: "AuthProvider.Warning");
     } catch (e) {
       _setError("Lỗi không mong muốn khi đăng xuất: ${e.toString()}");
-      print("AuthProvider Logout Unexpected Error: $e");
+      developer.log("AuthProvider Logout Unexpected Error: $e", name: "AuthProvider.Error");
     } finally {
       _currentUser = null;
       _isAdmin = false;
-      _isInAdminView = false; // Quan trọng: Reset khi logout
-      _setLoading(false); // NotifyListeners đã được gọi trong _setLoading
+      _isInAdminView = false;
+      _setLoading(false);
     }
   }
 }

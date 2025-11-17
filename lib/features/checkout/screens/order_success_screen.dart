@@ -1,12 +1,15 @@
 // final_project/lib/features/checkout/screens/order_success_screen.dart
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart'; // Thêm Provider
+import 'package:provider/provider.dart';
 import 'package:final_project/features/home/screens/landing_screen.dart';
-import 'package:final_project/models/appwrite_order.dart';
-import 'package:final_project/models/appwrite_order_item.dart';
+// *** ĐÃ XÓA: import 'package:final_project/models/appwrite_order.dart'; ***
+// *** ĐÃ XÓA: import 'package:final_project/models/appwrite_order_item.dart'; ***
 import 'package:intl/intl.dart';
-import 'package:final_project/providers/auth_provider.dart'; // Thêm AuthProvider
-import 'package:final_project/features/orders/screens/order_detail_screen_user.dart'; // Thêm OrderDetailScreenUser
+import 'package:final_project/providers/auth_provider.dart';
+// *** ĐÃ XÓA: import 'package:final_project/features/orders/screens/order_detail_screen_user.dart'; ***
+import 'package:final_project/features/orders/screens/order_history_screen.dart';
+// THÊM/GIỮ: IMPORT NÀY
+import 'package:final_project/models/appwrite_booking.dart';
 
 class OrderSuccessScreen extends StatelessWidget {
   const OrderSuccessScreen({super.key});
@@ -45,73 +48,29 @@ class OrderSuccessScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildOrderItemTile(AppwriteOrderItem item, ThemeData theme) {
-    const double imageWidth = 60.0;
-    const double imageAspectRatio = 700 / 500;
-    const double imageHeight = imageWidth / imageAspectRatio;
-
-    return Card(
-        elevation: 0.5,
-        color: theme.cardTheme.color?.withOpacity(0.7),
-        margin: const EdgeInsets.symmetric(vertical: 5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        child: Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: SizedBox(
-                  width: imageWidth,
-                  height: imageHeight,
-                  child: item.productImageUrl != null && item.productImageUrl!.isNotEmpty
-                      ? Image.network(item.productImageUrl!, fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(color: Colors.grey[700], child: const Icon(Icons.image_not_supported_outlined, color: Colors.grey)))
-                      : Container(color: Colors.grey[700], child: const Icon(Icons.image_outlined, color: Colors.grey)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item.productName, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w500, fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 2),
-                    if (item.selectedVariant != null && item.selectedVariant!.isNotEmpty)
-                      Text("Phiên bản: ${item.selectedVariant}", style: theme.textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey[400])),
-                    const SizedBox(height: 4),
-                    Text(
-                        'SL: ${item.quantity} x ${NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(item.priceAtPurchase)}',
-                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                  NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(item.priceAtPurchase * item.quantity),
-                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, fontSize: 12)
-              ),
-            ],
-          ),
-        )
-    );
-  }
-
+  // *** ĐÃ XÓA: Phương thức _buildOrderItemTile (không cần cho Booking) ***
 
   @override
   Widget build(BuildContext context) {
     final Map<String, dynamic>? args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final AppwriteOrder? placedOrder = args?['placedOrder'] as AppwriteOrder?;
+
+    // --- SỬA LOGIC: CHỈ LẤY THÔNG TIN BOOKING ---
+    final bool isBooking = args?['isBooking'] as bool? ?? true; // Luôn mặc định là Booking
+    final AppwriteBooking? newBooking = args?['newBooking'] as AppwriteBooking?;
+    // *** ĐÃ XÓA: final AppwriteOrder? placedOrder = args?['placedOrder'] as AppwriteOrder?; ***
+    // --- KẾT THÚC SỬA ---
+
     final bool isNewUserCreated = args?['isNewUserCreated'] ?? false;
     final String? customerEmail = args?['customerEmail'];
     final theme = Theme.of(context);
-    final authProvider = Provider.of<AuthProvider>(context, listen: false); // Get AuthProvider
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final NumberFormat currencyFormatter = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
 
-    if (placedOrder == null) {
+    // SỬA: Cập nhật điều kiện lỗi chỉ dựa trên newBooking
+    if (!isBooking || newBooking == null) {
       return Scaffold(
-        appBar: AppBar(title: Text('Lỗi Đơn Hàng', style: theme.appBarTheme.titleTextStyle), automaticallyImplyLeading: false),
+        // SỬA TIÊU ĐỀ
+        appBar: AppBar(title: Text('Booking Error', style: theme.appBarTheme.titleTextStyle), automaticallyImplyLeading: false),
         body: Center(
           child: Container(
             constraints: BoxConstraints(maxWidth: _maxContentWidth),
@@ -119,11 +78,12 @@ class OrderSuccessScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text('Không thể hiển thị chi tiết đơn hàng. Dữ liệu không hợp lệ.', textAlign: TextAlign.center,),
+                // SỬA: Thông báo lỗi chung
+                const Text('Không thể hiển thị chi tiết. Dữ liệu đặt tour không hợp lệ.', textAlign: TextAlign.center,),
                 const SizedBox(height: 20),
                 ElevatedButton(
                   onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(LandingScreen.routeName, (route) => false),
-                  child: const Text('Về Trang Chủ'),
+                  child: const Text('Quay lại Trang chủ'),
                 ),
               ],
             ),
@@ -132,21 +92,14 @@ class OrderSuccessScreen extends StatelessWidget {
       );
     }
 
-    String orderStatusDisplay = placedOrder.orderStatus;
-    switch(placedOrder.orderStatus.toLowerCase()){
-      case 'pending_confirmation': orderStatusDisplay = 'Chờ xác nhận'; break;
-      case 'confirmed': orderStatusDisplay = 'Đã xác nhận'; break;
-      case 'processing': orderStatusDisplay = 'Đang xử lý'; break;
-      case 'shipped': orderStatusDisplay = 'Đang vận chuyển'; break;
-      case 'delivered': orderStatusDisplay = 'Đã giao'; break;
-      case 'cancelled': orderStatusDisplay = 'Đã hủy'; break;
-      case 'pending_payment': orderStatusDisplay = 'Chờ thanh toán'; break;
-    }
+    // Status Display (Chỉ dùng Booking status)
+    String bookingStatusDisplay = newBooking.status.toUpperCase();
 
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Đặt Hàng Thành Công!', style: theme.appBarTheme.titleTextStyle),
+        // SỬA: Đổi tiêu đề
+        title: Text('Đặt tour Thành công!', style: theme.appBarTheme.titleTextStyle),
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         automaticallyImplyLeading: false,
@@ -166,18 +119,27 @@ class OrderSuccessScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(16.0),
                     child: Column(
                       children: [
-                        Icon(Icons.check_circle_outline, color: Colors.green.shade400, size: 70),
+                        // SỬA: Dùng Icon cho Booking
+                        Icon(
+                            Icons.explore_outlined,
+                            color: Colors.green.shade400,
+                            size: 70
+                        ),
                         const SizedBox(height: 16),
                         Text(
-                          'Cảm ơn bạn đã đặt hàng!',
+                          // SỬA: Đổi Text
+                          'Cảm ơn bạn đã đặt tour!',
                           style: theme.textTheme.headlineSmall?.copyWith(fontSize: 20),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 8),
+                        // SỬA: Hiển thị nội dung chỉ cho luồng Booking
                         Text(
-                          'Đơn hàng của bạn (Mã: ${placedOrder.id.substring(0, 8).toUpperCase()}) đã được tiếp nhận và đang được xử lý.',
-                          style: theme.textTheme.bodyLarge?.copyWith(fontSize: 13, height: 1.4),
+                          'Một email xác nhận đã được gửi đến $customerEmail.\n'
+                              'Mã đặt tour: ${newBooking.id.substring(0, 8).toUpperCase()}\n'
+                              'Tổng số tiền: ${currencyFormatter.format(newBooking.totalAmount)}',
                           textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyLarge,
                         ),
                       ],
                     ),
@@ -185,7 +147,8 @@ class OrderSuccessScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
 
-                Text('Chi Tiết Đơn Hàng', style: theme.textTheme.titleLarge?.copyWith(fontSize: 17, fontWeight: FontWeight.w600)),
+                // --- CHI TIẾT BOOKING (Thay thế Order Details, Shipping, Products, Summary) ---
+                Text('Chi tiết Đặt tour', style: theme.textTheme.titleLarge?.copyWith(fontSize: 17, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
                 Card(
                   elevation: 1,
@@ -195,82 +158,19 @@ class OrderSuccessScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildDetailRow('Mã đơn hàng:', placedOrder.id.substring(0, 8).toUpperCase(), theme),
-                        _buildDetailRow('Ngày đặt:', DateFormat('dd/MM/yyyy HH:mm').format(placedOrder.createdAt), theme),
-                        _buildDetailRow('Trạng thái:', orderStatusDisplay, theme),
-                        _buildDetailRow('Thanh toán:', placedOrder.paymentMethod == 'cod' ? 'Khi nhận hàng (COD)' : placedOrder.paymentMethod, theme),
-                        if (placedOrder.notes != null && placedOrder.notes!.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text("Ghi chú:", style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.8))),
-                                const SizedBox(height: 2),
-                                Text(placedOrder.notes!, style: theme.textTheme.bodyLarge, maxLines: 3, overflow: TextOverflow.ellipsis,),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                Text('Thông Tin Giao Hàng', style: theme.textTheme.titleLarge?.copyWith(fontSize: 17, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                Card(
-                  elevation: 1,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(placedOrder.recipientName, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500)),
-                        const SizedBox(height: 4),
-                        Text(placedOrder.phone, style: theme.textTheme.bodyLarge),
-                        const SizedBox(height: 2),
-                        Text(placedOrder.shippingAddressFull, style: theme.textTheme.bodyLarge),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                Text('Sản phẩm đã đặt (${placedOrder.items.length})', style: theme.textTheme.titleLarge?.copyWith(fontSize: 17, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: placedOrder.items.length,
-                  itemBuilder: (context, index) {
-                    return _buildOrderItemTile(placedOrder.items[index], theme);
-                  },
-                ),
-                const SizedBox(height: 16),
-
-                Text('Tóm Tắt Thanh Toán', style: theme.textTheme.titleLarge?.copyWith(fontSize: 17, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                Card(
-                  elevation: 1,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      children: [
-                        _buildDetailRow('Tiền hàng:', NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(placedOrder.itemsTotalAmount), theme),
-                        _buildDetailRow('Phí vận chuyển:', NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(placedOrder.shippingFee), theme),
-                        if (placedOrder.taxAmount > 0)
-                          _buildDetailRow('Thuế (VAT):', NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(placedOrder.taxAmount), theme),
-                        if (placedOrder.discountAmount > 0)
-                          _buildDetailRow('Giảm giá${placedOrder.discountCode != null && placedOrder.discountCode!.isNotEmpty ? " (${placedOrder.discountCode})" : ""}:', '- ${NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(placedOrder.discountAmount)}', theme, isEmphasized: true),
+                        _buildDetailRow('Mã Booking:', newBooking.id.substring(0, 8).toUpperCase(), theme),
+                        _buildDetailRow('Ngày Đặt:', DateFormat('dd/MM/yyyy HH:mm').format(newBooking.createdAt), theme),
+                        _buildDetailRow('Tour:', newBooking.tourName, theme),
+                        _buildDetailRow('Ngày Khởi hành:', newBooking.bookingDate, theme),
+                        _buildDetailRow('Số lượng:', newBooking.numberOfPeople.toString(), theme),
+                        _buildDetailRow('Trạng thái:', bookingStatusDisplay, theme),
                         const Divider(height: 20, thickness: 0.5),
-                        _buildDetailRow('Tổng cộng:', NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(placedOrder.finalTotalAmount), theme, isEmphasized: true),
+                        _buildDetailRow('Tổng cộng:', currencyFormatter.format(newBooking.totalAmount), theme, isEmphasized: true),
                       ],
                     ),
                   ),
                 ),
+                // *** ĐÃ XÓA: Phần Shipping Information, Ordered Products, Payment Summary (Order) ***
 
                 if (isNewUserCreated && customerEmail != null) ...[
                   const SizedBox(height: 20),
@@ -288,13 +188,14 @@ class OrderSuccessScreen extends StatelessWidget {
                           Icon(Icons.mark_email_read_outlined, size: 30, color: theme.colorScheme.primary),
                           const SizedBox(height: 8),
                           Text(
-                            'Một tài khoản đã được tạo cho bạn!',
+                            'An account has been created for you!',
                             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Vui lòng kiểm tra email tại $customerEmail để thiết lập mật khẩu và quản lý các đơn hàng của bạn trong tương lai.',
+                            // SỬA TEXT
+                            'Please check your email at $customerEmail to set up a password and manage your bookings in the future.',
                             style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, height: 1.4),
                             textAlign: TextAlign.center,
                           ),
@@ -306,7 +207,7 @@ class OrderSuccessScreen extends StatelessWidget {
                 const SizedBox(height: 30),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                  label: const Text('Tiếp tục mua sắm'),
+                  label: const Text('Continue Shopping'),
                   onPressed: () {
                     Navigator.of(context).pushNamedAndRemoveUntil(LandingScreen.routeName, (route) => false);
                   },
@@ -317,28 +218,20 @@ class OrderSuccessScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                  label: const Text('Theo dõi trạng thái đơn hàng'),
+                  // SỬA: Đổi Icon và Label
+                  icon: const Icon(Icons.explore_outlined, size: 18),
+                  label: const Text('View Booking History'), // SỬA LABEL
                   onPressed: () {
-                    // **MODIFICATION START**
                     if (authProvider.isLoggedIn && authProvider.currentUser != null) {
+                      // Điều hướng đến trang lịch sử chung (OrderHistoryScreen)
                       Navigator.of(context).pushNamed(
-                        OrderDetailScreenUser.routeName,
-                        arguments: {
-                          'orderId': placedOrder.id,
-                          'order': placedOrder, // Truyền cả object order để không phải fetch lại nếu không cần
-                        },
+                        OrderHistoryScreen.routeName,
                       );
                     } else {
-                      // Nếu là guest, hoặc vì lý do nào đó user không còn login
-                      // Bạn có thể điều hướng về trang login hoặc hiển thị thông báo
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Vui lòng đăng nhập để xem chi tiết đơn hàng.')),
+                        const SnackBar(content: Text('Vui lòng đăng nhập để xem chi tiết.')),
                       );
-                      // Tùy chọn: Điều hướng đến trang đăng nhập
-                      // Navigator.of(context).pushNamed(LoginScreen.routeName);
                     }
-                    // **MODIFICATION END**
                   },
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(double.infinity, 48),
